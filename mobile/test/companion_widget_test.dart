@@ -176,6 +176,34 @@ void main() {
   );
 
   for (final dark in [false, true]) {
+    testWidgets(
+      'OS high contrast selects the high-contrast theme, dark=$dark',
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(highContrast: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        final h = CompanionHarness(
+          settings: CompanionSettings(onboarded: true, darkMode: dark),
+        );
+        await h.controller.load();
+        await tester.pumpWidget(
+          PathClearCompanionApp(controller: h.controller),
+        );
+        await tester.pumpAndSettle();
+        final scheme = Theme.of(
+          tester.element(find.text('Home').last),
+        ).colorScheme;
+        expect(scheme.brightness, dark ? Brightness.dark : Brightness.light);
+        expect(scheme.onSurfaceVariant, scheme.onSurface);
+        await tester.pumpWidget(const SizedBox());
+        h.controller.dispose();
+      },
+    );
+  }
+
+  for (final dark in [false, true]) {
     for (final scale in [1.0, 2.0, 3.0]) {
       testWidgets(
         'companion screens and subpages have accessible targets at 320px, scale=$scale, dark=$dark',
@@ -212,7 +240,7 @@ void main() {
               if (scale == 1) {
                 await expectLater(
                   tester,
-                  meetsGuideline(textContrastGuideline),
+                  meetsGuideline(const MinimumTextContrastGuidelineAAA()),
                 );
               }
               final position = tester

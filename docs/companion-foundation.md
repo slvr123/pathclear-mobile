@@ -125,7 +125,7 @@ I use standard labeled buttons, switches, radio groups, and navigation destinati
 I mark headings and important status changes, merge status labels and values, and represent statuses with words as well as color.
 I use reading-order focus traversal, scrollable pages, large touch targets, and the system text scaler.
 Status rows stack on narrow screens or with large fonts.
-I retain the high-contrast light and dark theme.
+When Android's high-contrast text setting is on (API 34+), the app switches to high-contrast light and dark themes: secondary text matches primary text, and outlines, dividers and the selected-tab indicator are darkened to at least 3:1 (outlines 4.5:1).
 
 ## Initial foundation verification
 
