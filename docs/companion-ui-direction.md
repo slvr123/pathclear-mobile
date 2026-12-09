@@ -37,8 +37,11 @@ I still need to verify the actual phone's hotspot behavior without internet and 
 
 ## Verification
 
-I passed all 62 Flutter tests and clean static analysis after this change.
-The existing compact-screen checks pass in light and dark themes at 1x, 2x, and 3x text scale.
+I passed all 78 Flutter tests and clean static analysis after this change.
+The 320-pixel guideline matrix in `test/companion_widget_test.dart` runs `labeledTapTargetGuideline`, `androidTapTargetGuideline` and `MinimumTextContrastGuidelineAAA` on every scroll step of Home, Guidance, Device, Settings, Device information and Processing mode, in four themes (light, dark, high-contrast light, high-contrast dark) at 1x, 2x and 3x text scale: 12 tests.
+At 1x and 2x any failure fails the suite.
+At 3x the checks still run, but only print what fails: ADR 0004 requires text resize to 2x and treats 3x as best effort.
+A separate test guards that every navigation tab's selected icon differs from its unselected icon, so the selected tab never relies on colour alone.
 The full companion workflow caught expansion panels closing when a status notice appeared; I retained panel state using stable page-storage keys and reran the workflow successfully.
 I rendered and inspected Home, Guidance, Device, and Settings with real fonts.
 I launched the Android app, opened the new camera entry, granted camera permission, and received a segmentation result from an emulator camera frame.

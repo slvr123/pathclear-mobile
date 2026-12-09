@@ -203,87 +203,139 @@ void main() {
     );
   }
 
-  for (final dark in [false, true]) {
-    for (final scale in [1.0, 2.0, 3.0]) {
-      testWidgets(
-        'companion screens and subpages have accessible targets at 320px, scale=$scale, dark=$dark',
-        (tester) async {
-          tester.view.physicalSize = const Size(320, 850);
-          tester.view.devicePixelRatio = 1;
-          tester.platformDispatcher.textScaleFactorTestValue = scale;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-          final semantics = tester.ensureSemantics();
-          final h = CompanionHarness(
-            settings: CompanionSettings(onboarded: true, darkMode: dark),
-          );
-          await h.controller.load();
-          await tester.pumpWidget(
-            PathClearCompanionApp(controller: h.controller),
-          );
-          await tester.pumpAndSettle();
-          for (final tab in ['Home', 'Guidance', 'Device', 'Settings']) {
-            await tester.tap(find.text(tab).last);
-            await tester.pumpAndSettle();
-            final scrollable = find.byType(Scrollable).first;
-            for (var step = 0; step < 30; step++) {
-              expect(tester.takeException(), isNull, reason: '$tab overflow');
-              await expectLater(
-                tester,
-                meetsGuideline(labeledTapTargetGuideline),
-              );
-              await expectLater(
-                tester,
-                meetsGuideline(androidTapTargetGuideline),
-              );
-              if (scale == 1) {
-                await expectLater(
-                  tester,
-                  meetsGuideline(const MinimumTextContrastGuidelineAAA()),
-                );
-              }
-              final position = tester
-                  .state<ScrollableState>(scrollable)
-                  .position;
-              if (position.pixels >= position.maxScrollExtent) break;
-              await tester.drag(scrollable, const Offset(0, -400));
-              await tester.pumpAndSettle();
-            }
-          }
-          await tester.tap(find.text('Device').last);
-          await tester.pumpAndSettle();
-          await reveal(tester, find.text('Device information'));
-          await tester.tap(find.text('Device information'));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Home').last);
-          await tester.pumpAndSettle();
-          await reveal(tester, find.text('Choose processing mode'));
-          await tester.tap(find.text('Choose processing mode'));
-          await tester.pumpAndSettle();
-          await reveal(tester, find.text('Automatic'));
-          final node = tester.getSemantics(
-            find.ancestor(
-              of: find.text('Automatic'),
-              matching: find.byType(RadioListTile<ProcessingMode>),
-            ),
-          );
-          expect(
-            node.getSemanticsData().flagsCollection.isChecked,
-            CheckedState.isTrue,
-          );
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          expect(tester.takeException(), isNull);
-          await tester.pumpWidget(const SizedBox());
-          h.controller.dispose();
-          semantics.dispose();
-        },
+  testWidgets('every nav tab has a selected icon distinct from its icon', (
+    tester,
+  ) async {
+    final h = CompanionHarness();
+    await h.controller.load();
+    await tester.pumpWidget(PathClearCompanionApp(controller: h.controller));
+    await tester.pumpAndSettle();
+    final destinations = tester.widgetList<NavigationDestination>(
+      find.byType(NavigationDestination),
+    );
+    expect(destinations, hasLength(4));
+    for (final d in destinations) {
+      expect(d.selectedIcon, isA<Icon>(), reason: d.label);
+      expect(
+        (d.selectedIcon! as Icon).icon,
+        isNot((d.icon as Icon).icon),
+        reason: d.label,
       );
+    }
+    await tester.pumpWidget(const SizedBox());
+    h.controller.dispose();
+  });
+
+  // Scale 3.0 is best effort (ADR 0004, 1.4.4): it runs and prints failures but never fails.
+  for (final highContrast in [false, true]) {
+    for (final dark in [false, true]) {
+      for (final scale in [1.0, 2.0, 3.0]) {
+        testWidgets(
+          'companion screens and subpages have accessible targets at 320px, '
+          'scale=$scale, dark=$dark, highContrast=$highContrast',
+          (tester) async {
+            tester.view.physicalSize = const Size(320, 850);
+            tester.view.devicePixelRatio = 1;
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            if (highContrast) {
+              tester.platformDispatcher.accessibilityFeaturesTestValue =
+                  const FakeAccessibilityFeatures(highContrast: true);
+              addTearDown(
+                tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+              );
+            }
+            final semantics = tester.ensureSemantics();
+            final failures = <String>[];
+            Future<void> checkEveryScrollStep(String page) async {
+              final scrollable = find.byType(Scrollable).first;
+              for (var step = 0; step < 30; step++) {
+                final overflow = tester.takeException();
+                if (overflow != null) failures.add('$page: $overflow');
+                for (final guideline in [
+                  labeledTapTargetGuideline,
+                  androidTapTargetGuideline,
+                  const MinimumTextContrastGuidelineAAA(),
+                ]) {
+                  final result = await guideline.evaluate(tester);
+                  if (!result.passed) {
+                    failures.add('$page step $step: ${result.reason}');
+                  }
+                }
+                final position = tester
+                    .state<ScrollableState>(scrollable)
+                    .position;
+                if (position.pixels >= position.maxScrollExtent) break;
+                await tester.drag(scrollable, const Offset(0, -400));
+                await tester.pumpAndSettle();
+              }
+            }
+
+            final h = CompanionHarness(
+              settings: CompanionSettings(onboarded: true, darkMode: dark),
+            );
+            await h.controller.load();
+            await tester.pumpWidget(
+              PathClearCompanionApp(controller: h.controller),
+            );
+            await tester.pumpAndSettle();
+            for (final tab in ['Home', 'Guidance', 'Device', 'Settings']) {
+              await tester.tap(find.text(tab).last);
+              await tester.pumpAndSettle();
+              await checkEveryScrollStep(tab);
+            }
+            await tester.tap(find.text('Device').last);
+            await tester.pumpAndSettle();
+            await reveal(tester, find.text('Device information'));
+            await tester.tap(find.text('Device information'));
+            await tester.pumpAndSettle();
+            await checkEveryScrollStep('Device information');
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Home').last);
+            await tester.pumpAndSettle();
+            await reveal(tester, find.text('Choose processing mode'));
+            await tester.tap(find.text('Choose processing mode'));
+            await tester.pumpAndSettle();
+            await reveal(tester, find.text('Automatic'));
+            final node = tester.getSemantics(
+              find.ancestor(
+                of: find.text('Automatic'),
+                matching: find.byType(RadioListTile<ProcessingMode>),
+              ),
+            );
+            if (node.getSemanticsData().flagsCollection.isChecked !=
+                CheckedState.isTrue) {
+              failures.add('Processing mode: Automatic is not checked');
+            }
+            // Back to the top so every scroll step gets checked.
+            await tester.drag(
+              find.byType(Scrollable).first,
+              const Offset(0, 5000),
+            );
+            await tester.pumpAndSettle();
+            await checkEveryScrollStep('Processing mode');
+            final overflow = tester.takeException();
+            if (overflow != null) failures.add('Processing mode: $overflow');
+            if (scale <= 2) {
+              expect(failures, isEmpty, reason: failures.join('\n'));
+            } else if (failures.isNotEmpty) {
+              // ignore: avoid_print
+              print(
+                'Best-effort scale=$scale, dark=$dark, '
+                'highContrast=$highContrast:\n${failures.join('\n')}',
+              );
+            }
+            await tester.pumpWidget(const SizedBox());
+            h.controller.dispose();
+            semantics.dispose();
+          },
+        );
+      }
     }
   }
 }
