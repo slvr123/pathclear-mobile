@@ -42,7 +42,7 @@ I expose four tabs: Home, Guidance, Device, and Settings.
 Processing Mode and Device Information sit one level below their parent screens.
 Home places its Start/Pause control before the detailed status list.
 Settings links to Guidance instead of repeating every preference.
-I preserve the previous README as `docs/experimental-android.md`.
+I preserve the previous README as `docs/history/experimental-android.md`.
 
 ## Contracts and modes
 
@@ -172,7 +172,7 @@ Demo scenarios reset on restart; user preferences persist, while demo sync ackno
 I preserve the old native permissions and model assets for the separate experiment, and will review them before a companion-only release.
 The earlier build-3 APK and guides describe the camera experiment.
 Production signing, real hardware integration, and model-driven live guidance remain pending.
-I keep exact launch and verification commands in the [README](../README.md).
+I keep exact launch and verification commands in the [README](../../README.md).
 
 ## Simpler interface and phone-camera follow-up
 

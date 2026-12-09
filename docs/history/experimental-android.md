@@ -85,7 +85,7 @@ The browser target is a UI preview and deliberately does not run TFLite.
 For emulator speech testing, I explicitly enable **Phone audio for testing** in Diagnostics, then complete the Device audio check.
 That override resets when the app process restarts.
 
-See [the Android handoff](docs/android-handoff.md) for the model contract and remaining device checks.
+See [the Android handoff](android-handoff.md) for the model contract and remaining device checks.
 
-I describe the current workflow, audio routing and remaining hardware checks in [the build-3 eyewear guide](docs/eyewear-build3.md).
-The earlier [voice and stream guide](docs/voice-and-stream.md) describes build 2 and is retained for history.
+I describe the current workflow, audio routing and remaining hardware checks in [the build-3 eyewear guide](eyewear-build3.md).
+The earlier [voice and stream guide](voice-and-stream.md) describes build 2 and is retained for history.
