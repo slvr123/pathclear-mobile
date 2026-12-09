@@ -60,7 +60,6 @@ class CompanionHome extends StatelessWidget {
         ),
         Semantics(
           container: true,
-          liveRegion: true,
           child: Center(
             child: Text(
               c.readiness,
@@ -113,10 +112,7 @@ class CompanionHome extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: c.guidanceRunning,
-                  child: Text(c.lastGuidance!),
-                ),
+                Text(c.lastGuidance!),
                 TextButton.icon(
                   onPressed: c.repeatGuidance,
                   icon: const Icon(Icons.volume_up_outlined),

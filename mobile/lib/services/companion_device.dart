@@ -43,6 +43,7 @@ class MockDeviceRepository
     implements PathClearDeviceRepository, DemoDeviceControls {
   final _states = StreamController<PathClearDeviceState>.broadcast(sync: true);
   ProcessingMode _preference = ProcessingMode.automatic;
+  int? _batteryLevel = 78;
   @override
   DemoScenario scenario = DemoScenario.connected;
   @override
@@ -56,7 +57,7 @@ class MockDeviceRepository
     }
     final state = PathClearDeviceState(
       connected: true,
-      batteryLevel: 78,
+      batteryLevel: _batteryLevel,
       cameraReady: true,
       tofReady: scenario != DemoScenario.sensorUnavailable,
       standaloneAIReady: true,
@@ -70,6 +71,11 @@ class MockDeviceRepository
   @override
   void selectScenario(DemoScenario value) {
     scenario = value;
+    _states.add(_state);
+  }
+
+  void setBatteryLevel(int? level) {
+    _batteryLevel = level;
     _states.add(_state);
   }
 
