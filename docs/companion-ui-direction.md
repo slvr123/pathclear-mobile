@@ -42,6 +42,7 @@ The 320-pixel guideline matrix in `test/companion_widget_test.dart` runs `labele
 At 1x and 2x any failure fails the suite.
 At 3x the checks still run, but only print what fails: ADR 0004 requires text resize to 2x and treats 3x as best effort.
 A separate test guards that every navigation tab's selected icon differs from its unselected icon, so the selected tab never relies on colour alone.
+The manual evidence (TalkBack, font scale, Remove animations, high-contrast text and Accessibility Scanner, per screen) is the blank [accessibility checklist](accessibility-checklist.md); its results go in `android-verification.md` when it is run.
 The full companion workflow caught expansion panels closing when a status notice appeared; I retained panel state using stable page-storage keys and reran the workflow successfully.
 I rendered and inspected Home, Guidance, Device, and Settings with real fonts.
 I launched the Android app, opened the new camera entry, granted camera permission, and received a segmentation result from an emulator camera frame.
