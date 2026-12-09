@@ -21,7 +21,7 @@ Mark each line **Pass**, **Fail** (with a note) or **N/A** (with the reason).
 
 - **1.4.12 text spacing is not tested.** Neither Android nor Flutter offers a user setting for letter, word, line or paragraph spacing, so there is nothing to honour (ADR 0004 "Accepted exceptions").
 - **No session `Slider`.** It belongs to the legacy `PathClearApp` shell, which `main.dart` does not launch.
-  The Session pages and voice bar that ADR 0004 "Scope" lists are in that shell too, so they are out of scope here.
+  The Session pages and voice bar are in that shell too, so they are out of scope (ADR 0004 "Scope").
 - **Scope:** the companion app only: welcome, Home, Guidance, Device, Settings (with its Speech page), Processing mode, Device information.
   Diagnostics, Camera, image-model and phone-camera test pages are out of scope.
 - **Phone TTS overlap.** Until ADR 0003 (phrase IDs over BLE) is built, the phone speaks demo guidance with Android TTS, which can talk over TalkBack (ADR 0004 "Consequences").
