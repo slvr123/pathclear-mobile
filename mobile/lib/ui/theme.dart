@@ -6,7 +6,6 @@ const yellow = Color(0xffd4ef9e);
 const green = Color(0xff00695c);
 
 ThemeData companionTheme({bool dark = false}) {
-  final base = appTheme(dark: dark);
   final scheme = ColorScheme.fromSeed(
     seedColor: const Color(0xff465bb4),
     brightness: dark ? Brightness.dark : Brightness.light,
@@ -18,16 +17,18 @@ ThemeData companionTheme({bool dark = false}) {
     onSurfaceVariant: dark ? const Color(0xffc7cbd4) : const Color(0xff525864),
     outlineVariant: dark ? const Color(0xff38414c) : const Color(0xffe8ebef),
   );
-  return base.copyWith(
+  return ThemeData(
+    useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
-    textTheme: base.textTheme.apply(
-      bodyColor: scheme.onSurface,
-      displayColor: scheme.onSurface,
-    ),
-    appBarTheme: base.appBarTheme.copyWith(
+    textTheme: (dark ? ThemeData.dark() : ThemeData.light()).textTheme
+        .copyWith(bodyMedium: const TextStyle(fontSize: 16, height: 1.45))
+        .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
+    appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       foregroundColor: scheme.onSurface,
+      centerTitle: false,
+      elevation: 0,
       titleTextStyle: TextStyle(
         fontFamily: 'Roboto',
         fontSize: 21,
@@ -56,7 +57,20 @@ ThemeData companionTheme({bool dark = false}) {
         minimumSize: const Size(56, 52),
       ),
     ),
-    navigationBarTheme: base.navigationBarTheme.copyWith(
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      // Kept from the old green theme so the fold changes no pixels; the WCAG pass decides its value.
+      fillColor: dark ? const Color(0xff213532) : Colors.white,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      contentPadding: const EdgeInsets.all(18),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surfaceContainerLowest,
       indicatorColor: dark ? const Color(0xff394d65) : const Color(0xffe4ecf5),
       height: 72,
