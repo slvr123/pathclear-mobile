@@ -1,0 +1,115 @@
+{
+  "interface_version": "pathclear-epoch16-fp32-v1",
+  "model_file": "pathclear_epoch16_float32.tflite",
+  "sha256": "7da27f10d6d3c3909826860cae1fac93d8c6007656b10bf1f0ba5ba3bc595d48",
+  "source_keras_sha256": "0789ec26e12f801b79eaf59c47e3e9b0fa638e8ef5d205e0ee006973fa585b95",
+  "input": {
+    "name": "serving_default_image:0",
+    "index": 0,
+    "shape": [
+      1,
+      512,
+      1024,
+      3
+    ],
+    "shape_signature": [
+      1,
+      512,
+      1024,
+      3
+    ],
+    "dtype": "float32",
+    "bytes": 6291456
+  },
+  "output": {
+    "name": "StatefulPartitionedCall_1:0",
+    "index": 158,
+    "shape": [
+      1,
+      512,
+      1024,
+      10
+    ],
+    "shape_signature": [
+      1,
+      512,
+      1024,
+      10
+    ],
+    "dtype": "float32",
+    "bytes": 20971520
+  },
+  "signature_list": {
+    "serving_default": {
+      "inputs": [
+        "image"
+      ],
+      "outputs": [
+        "logits"
+      ]
+    }
+  },
+  "operators": [
+    {
+      "name": "CONV_2D",
+      "version": 1
+    },
+    {
+      "name": "DEPTHWISE_CONV_2D",
+      "version": 2
+    },
+    {
+      "name": "ADD",
+      "version": 1
+    },
+    {
+      "name": "AVERAGE_POOL_2D",
+      "version": 1
+    },
+    {
+      "name": "RESIZE_BILINEAR",
+      "version": 3
+    },
+    {
+      "name": "CONCATENATION",
+      "version": 1
+    },
+    {
+      "name": "SELECT_V2",
+      "version": 1
+    }
+  ],
+  "layout": "NHWC: batch,height,width,channels",
+  "input_color_order": "RGB",
+  "normalization": "float32(rgb_byte) / 255.0",
+  "resize": "Direct bilinear to width=1024,height=512; TensorFlow half-pixel centers; no crop, padding or uint8 rounding after resize",
+  "orientation": "Upright image in walking direction; apply camera rotation once before resize; no mirror",
+  "decoding": "argmax of 10 raw logits at each pixel; no softmax required for class IDs",
+  "active_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "disabled_ids": [
+    7,
+    8,
+    9
+  ],
+  "disabled_logit": -1000000000.0,
+  "ignore_label": 255,
+  "ignore_is_model_output": false,
+  "quantization": "none; float32 weights, input and output",
+  "builtins_only": true,
+  "flex_or_custom_ops_required": false,
+  "tensorflow_converter_version": "2.21.0",
+  "keras_version": "3.15.1",
+  "tested_runtime": "tf.lite.Interpreter in TensorFlow 2.21.0, WSL CPU, 4 threads",
+  "phone_runtime_and_delegates_verified": false,
+  "golden_input": "golden_test/input_rgb_float32_le.bin",
+  "golden_input_encoding": "Little-endian float32, row-major NHWC, exactly 6291456 bytes",
+  "scope": "Seven-active-class integration model; local-only classes untrained; not a finalized mobile interface agreement"
+}

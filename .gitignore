@@ -1,0 +1,4 @@
+# Local development output, never source.
+artifacts/
+*.log
+.DS_Store
