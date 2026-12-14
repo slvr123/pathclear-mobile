@@ -8,6 +8,7 @@ import '../model/pathclear_event.dart';
 import '../services/companion_audio.dart';
 import '../services/companion_device.dart';
 import '../services/companion_store.dart';
+import '../services/glasses_ble.dart';
 import '../services/guidance_engine.dart';
 import '../services/perception_service.dart';
 
@@ -118,7 +119,7 @@ class CompanionController extends ChangeNotifier {
       _syncedPayload = null;
       _lastSync = null;
     }
-    // Status announcements go through `notice`, a polite live region on every tab (docs/companion-foundation.md).
+    // Status announcements go through `notice`, a polite live region on every tab (docs/app/companion-foundation.md).
     final mode = effectiveMode;
     final level = state.batteryLevel;
     final modeLost = guidanceRunning && (mode == null || mode != _sessionMode);
@@ -310,7 +311,7 @@ class CompanionController extends ChangeNotifier {
       _lastSync = time;
       notice = syncService.isMock
           ? 'Demo synchronization complete. Preferences were copied to an in-memory mock, not sent to glasses.'
-          : 'Preferences synchronized with the glasses.';
+          : 'Warning distance saved on the glasses.';
     } catch (_) {
       error =
           'Settings were not confirmed by the device. Reconnect and synchronize again.';
@@ -335,9 +336,31 @@ class CompanionController extends ChangeNotifier {
     _lastSync = null;
     return deviceRepository.isMock
         ? 'Demo glasses reconnected. No real connection was attempted.'
-        : 'Glasses reconnected.';
+        : 'Reconnecting to the glasses.';
   });
   Future<void> testDevice() => _deviceAction(deviceRepository.testDevice);
+
+  GlassesWifiSetup? get wifiSetup => switch (deviceRepository) {
+    final GlassesWifiSetup w => w,
+    _ => null,
+  };
+
+  /// Returns false when the input was rejected, so the form keeps the text.
+  Future<bool> sendHotspot(String ssid, String password) async {
+    try {
+      hotspotPayload(ssid, password);
+    } on FormatException catch (e) {
+      error = e.message;
+      notice = null;
+      _notify();
+      return false;
+    }
+    await _deviceAction(() async {
+      await wifiSetup!.sendHotspot(ssid, password);
+      return 'Hotspot details sent. The glasses are joining $ssid. This can take up to 30 seconds.';
+    });
+    return error == null;
+  }
 
   Future<void> _deviceAction(Future<String> Function() action) async {
     if (busy || _disposed) return;

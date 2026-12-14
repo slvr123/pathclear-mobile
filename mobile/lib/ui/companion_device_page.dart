@@ -9,11 +9,13 @@ class CompanionDevicePage extends StatelessWidget {
   final CompanionController controller;
   @override
   Widget build(BuildContext context) {
-    final c = controller, d = c.device;
+    final c = controller, d = c.device, wifi = c.wifiSetup;
+    final demo = c.deviceRepository.isMock ? ' (demo)' : '';
+    final label = c.deviceRepository.isMock ? 'demo glasses' : 'glasses';
     String status(bool ready) => !d.connected
         ? 'Unknown'
         : ready
-        ? 'Ready (demo)'
+        ? 'Ready$demo'
         : 'Unavailable';
     return CompanionBody(
       controller: c,
@@ -26,18 +28,29 @@ class CompanionDevicePage extends StatelessWidget {
             children: [
               DeviceStatusLine(
                 'Connection',
-                d.connected ? 'Connected (demo)' : 'Disconnected',
+                d.connected
+                    ? 'Connected$demo'
+                    : wifi == null
+                    ? 'Disconnected'
+                    : wifi.linkProblem ?? 'Searching over Bluetooth',
               ),
+              if (wifi != null)
+                DeviceStatusLine(
+                  'Glasses Wi-Fi',
+                  wifi.glassesIp == null
+                      ? 'Not connected'
+                      : 'Connected, address ${wifi.glassesIp}',
+                ),
               DeviceStatusLine(
                 'Battery',
-                d.batteryLevel == null
-                    ? 'Unknown'
-                    : '${d.batteryLevel}% (demo)',
+                d.batteryLevel == null ? 'Unknown' : '${d.batteryLevel}%$demo',
               ),
               DeviceStatusLine('Camera', status(d.cameraReady)),
               DeviceStatusLine('ToF distance sensor', status(d.tofReady)),
               DeviceStatusLine(
-                'Last demo synchronization',
+                c.deviceRepository.isMock
+                    ? 'Last demo synchronization'
+                    : 'Last synchronization',
                 d.lastSync == null
                     ? 'Not synchronized'
                     : '${MaterialLocalizations.of(context).formatShortDate(d.lastSync!)} ${TimeOfDay.fromDateTime(d.lastSync!).format(context)}',
@@ -45,27 +58,32 @@ class CompanionDevicePage extends StatelessWidget {
               Text(
                 c.settingsPending
                     ? 'Settings ready to sync.'
-                    : 'Settings synced (demo).',
+                    : 'Settings synced$demo.',
               ),
             ],
           ),
         ),
         FilledButton(
           onPressed: c.busy ? null : c.reconnect,
-          child: const Text('Reconnect demo glasses'),
+          child: Text('Reconnect $label'),
         ),
         OutlinedButton(
           onPressed: c.busy || !d.connected ? null : c.testDevice,
-          child: const Text('Test demo glasses'),
+          child: Text('Test $label'),
         ),
         OutlinedButton(
           onPressed: c.busy || !d.connected ? null : c.synchronize,
           child: Text(
-            c.syncing
-                ? 'Synchronizing demo settings...'
-                : 'Synchronize demo settings',
+            c.deviceRepository.isMock
+                ? c.syncing
+                      ? 'Synchronizing demo settings...'
+                      : 'Synchronize demo settings'
+                : c.syncing
+                ? 'Sending warning distance...'
+                : 'Send warning distance to glasses',
           ),
         ),
+        if (wifi != null) HotspotForm(controller: c, enabled: d.connected),
         TextButton(
           onPressed: () => openCompanionPage(
             context,
@@ -149,4 +167,71 @@ class DeviceInformationPage extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// The glasses join the phone's hotspot for the camera stream. Android does not
+/// expose hotspot settings to apps, so the user types them once here.
+class HotspotForm extends StatefulWidget {
+  const HotspotForm({
+    super.key,
+    required this.controller,
+    required this.enabled,
+  });
+  final CompanionController controller;
+  final bool enabled;
+  @override
+  State<HotspotForm> createState() => _HotspotFormState();
+}
+
+class _HotspotFormState extends State<HotspotForm> {
+  final ssid = TextEditingController(), password = TextEditingController();
+
+  @override
+  void dispose() {
+    ssid.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> send() async {
+    if (await widget.controller.sendHotspot(ssid.text, password.text)) {
+      password.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.enabled && !widget.controller.busy;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('Glasses Wi-Fi'),
+          const Text(
+            'Turn on your phone hotspot on the 2.4 GHz band, then send its name and password to the glasses over Bluetooth. They are saved on the glasses.',
+          ),
+          TextField(
+            controller: ssid,
+            enabled: on,
+            autocorrect: false,
+            maxLength: 32,
+            decoration: const InputDecoration(labelText: 'Hotspot name'),
+          ),
+          TextField(
+            controller: password,
+            enabled: on,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: 64,
+            decoration: const InputDecoration(labelText: 'Hotspot password'),
+          ),
+          FilledButton(
+            onPressed: on ? send : null,
+            child: const Text('Send to glasses'),
+          ),
+        ],
+      ),
+    );
+  }
 }

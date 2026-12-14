@@ -201,12 +201,16 @@ class _DeviceHero extends StatelessWidget {
               runSpacing: 8,
               children: [
                 DeviceBadge(
-                  label: device.connected ? 'Connected · Demo' : 'Disconnected',
+                  label: device.connected
+                      ? controller.deviceRepository.isMock
+                            ? 'Connected · Demo'
+                            : 'Connected'
+                      : 'Disconnected',
                   icon: device.connected
                       ? Icons.bluetooth_connected
                       : Icons.bluetooth_disabled,
                   semanticLabel:
-                      'Glasses, ${device.connected ? 'Connected (demo)' : 'Disconnected'}',
+                      'Glasses, ${device.connected ? (controller.deviceRepository.isMock ? 'Connected (demo)' : 'Connected') : 'Disconnected'}',
                 ),
                 DeviceBadge(
                   label: device.batteryLevel == null
