@@ -1,8 +1,8 @@
 # Accessibility checklist (manual evidence)
 
-The manual half of the evidence for [ADR 0004](adr/0004-wcag-22-aa-self-assessed-target.md): WCAG 2.2 AA plus AAA 1.4.6, 2.5.5 and 2.3.3, self-assessed.
+The manual half of the evidence for [ADR 0004](../adr/0004-wcag-22-aa-self-assessed-target.md): WCAG 2.2 AA plus AAA 1.4.6, 2.5.5 and 2.3.3, self-assessed.
 The automated half is the guideline matrix in `mobile/test/companion_widget_test.dart`.
-This file stays blank. To run it, copy it, fill in the copy, and record the results in [android-verification.md](android-verification.md).
+This file stays blank. To run it, copy it, fill in the copy, and record the results in [the verification log](verification-log.md).
 
 Mark each line **Pass**, **Fail** (with a note) or **N/A** (with the reason).
 

@@ -1,14 +1,36 @@
-# PathClear companion app
+# PathClear
 
-I use Flutter to build the setup and customization companion for our smart-glasses thesis project.
+PathClear is our smart-glasses thesis project for visually impaired individuals: glasses with a camera, a ToF distance sensor and a speaker, paired with an Android companion app.
+This repository holds both halves, the app in `mobile/` and the glasses firmware in `firmware/`.
+
+## Companion app
+
+I use Flutter to build the setup and customization companion.
 I keep Home, Guidance, Device, and Settings accessible through four labeled tabs.
 Device status, pipeline readiness, battery readings, and guidance examples are explicitly marked as simulated.
 I run the existing bundled Fast-SCNN model in the photo and phone-camera tests under Settings.
 Live companion guidance still uses scripted examples; phone and standalone perception integration remain pending.
 
 I preserve the earlier Flutter camera experiment behind `mobile/lib/experimental_main.dart` and the compiled web prototype in `prototype/`.
-I describe the architecture and future integration work in [the companion implementation report](docs/companion-foundation.md).
-I retain the previous README in [the experimental Android guide](docs/experimental-android.md).
+I describe the architecture and future integration work in [the companion implementation report](docs/app/companion-foundation.md).
+I list every document in [the docs index](docs/README.md).
+
+## Repository layout
+
+I keep the whole PathClear project in this one repository so the app and the glasses never need a second checkout.
+
+| Folder | What it is | Built with |
+| --- | --- | --- |
+| `mobile/` | Flutter companion app (Android, web preview) | Flutter |
+| `firmware/` | Arduino firmware for the glasses (XIAO ESP32S3 Sense): camera stream, ToF distance alerts, voice clips, BLE link | Arduino IDE |
+| `prototype/` | Compiled web prototype, kept for reference | — |
+| `docs/app/` | Companion app design, accessibility, and verification log | — |
+| `docs/adr/` | Architecture decision records | — |
+| `docs/history/` | Guides for earlier builds of the camera experiment | — |
+
+The firmware is not part of the Flutter build: `flutter` commands never read `firmware/`, and the app does not compile against it.
+The two meet only at runtime, over the BLE service and the `:81/stream` endpoint the firmware exposes.
+I describe wiring, flashing, bring-up tests, and that BLE interface in [the firmware README](firmware/README.md).
 
 ## Run
 
@@ -61,7 +83,7 @@ I keep it as a model-testing option; phone-camera predictions do not supply ToF 
 I recommend phone processing when connected and retain manual Full and Standalone choices.
 Automatic remains the default and prefers phone processing.
 The image test uses the existing epoch-16 model with seven active categories and does not measure distance or validate scene accuracy.
-I keep ToF distance sensing in the glasses design, with hardware integration pending and the exact sensor model still to confirm.
+ToF distance sensing lives on the glasses: the firmware targets a VL53L1X, but it has not been flashed, and the app does not read it yet.
 
 I label spoken examples with "Demo" so they cannot be mistaken for live observations.
 The phone demo pauses when the app leaves the foreground.

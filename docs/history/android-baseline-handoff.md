@@ -1,6 +1,7 @@
 # Android baseline handoff
 
-I describe the current three-screen workflow and temple-audio connection in [the build-3 eyewear guide](eyewear-build3.md).
+> Historical: this describes the first Android baseline of the camera experiment, not the current companion app or the glasses firmware in `firmware/`.
+> The later three-screen workflow and temple-audio connection are in [the build-3 eyewear guide](build-3-eyewear.md).
 
 ## Architecture decision
 

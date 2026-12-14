@@ -1,5 +1,7 @@
 # Eyewear app - build 3
 
+> Historical: this describes build 3 of the camera experiment (`mobile/lib/experimental_main.dart`), not the current companion app or `firmware/`.
+
 I confirmed a temple speaker for speech output, with bone conduction as an optional speech-only variant.
 I am using a separate Bluetooth audio device as the proposed Thesis 1 connection.
 I have not selected a physical button or a wake-word implementation.
@@ -69,6 +71,6 @@ Face recognition, ToF/ultrasonic integration, battery telemetry, route guidance,
 I test canceled connections, delayed service starts, audio changes during inference, stale input rejection, TalkBack summary suppression and exact voice-command dispatch.
 I check the three screens at 180% text size in light and dark appearance, including Android touch targets and labeled controls.
 I use an Android integration test with a loopback MJPEG server and the actual TFLite runtime to separate software verification from the unavailable physical ESP32 camera.
-The saved results and APK identity belong in android-verification.md after the final build.
+The saved results and APK identity belong in the [verification log](../app/verification-log.md) after the final build.
 
 I still need blind and low-vision participants to evaluate setup, pausing, repeating feedback and recovering from a disconnection without sighted assistance.
