@@ -117,3 +117,11 @@ I installed build 3 and launched its normal entry point on the visible PathClear
 Android confirmed version code 3 and MainActivity as the resumed activity; the inspected startup logs contained no fatal or unhandled Flutter exceptions.
 I left the emulator open, with its desktop shortcut available for later use.
 For emulator audio testing, I enable Settings → Diagnostics & testing → Phone audio for testing, then return to Device to play and confirm the audio check.
+
+## TalkBack status announcements - 2026-12-09
+
+On the `pixel` emulator (API 35, TalkBack 15.0), with TalkBack's verbose log on, a throwaway entrypoint played each status event 9 s apart, and I read TalkBack's speech from logcat.
+Each event was spoken once, with the card's text: battery low at 20 % (twice: first drop, then 25 % → 20 %), glasses disconnected, glasses reconnected, processing mode changed, demo guidance started, demo guidance stopped, and a save error.
+Battery at 21 %, 15 % and 25 % was silent, and TalkBack spoke no individual demo guidance message.
+A newly inserted message card was announced as well as a changed one, so the card is not kept mounted with empty text.
+Not covered: tab switching and overlap with the glasses' own speech; the widget tests cover tab switching.

@@ -20,6 +20,8 @@ class PathClearCompanionApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: companionTheme(),
       darkTheme: companionTheme(dark: true),
+      highContrastTheme: companionTheme(highContrast: true),
+      highContrastDarkTheme: companionTheme(dark: true, highContrast: true),
       themeMode: controller.settings.darkMode
           ? ThemeMode.dark
           : ThemeMode.light,

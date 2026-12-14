@@ -231,10 +231,9 @@ class CompanionMessage extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(controller.error ?? controller.notice ?? ''),
-        ),
+        // Separate live regions, so a new notice is announced while an error stays shown.
+        for (final text in [controller.error, controller.notice])
+          if (text != null) Semantics(liveRegion: true, child: Text(text)),
         TextButton(
           onPressed: controller.dismissMessage,
           child: const Text('Dismiss message'),

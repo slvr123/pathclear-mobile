@@ -1,7 +1,7 @@
 {
   "version": "0.2.0",
   "configurations": [
-    { "name": "PathClear companion Android", "request": "launch", "type": "dart", "cwd": "${workspaceFolder}/mobile", "program": "lib/main.dart" },
+    { "name": "PathClear companion Android", "request": "launch", "type": "dart", "cwd": "${workspaceFolder}/mobile", "program": "lib/main.dart", "deviceId": "emulator-5554", "preLaunchTask": "start-emulator" },
     { "name": "PathClear companion UI preview", "request": "launch", "type": "dart", "cwd": "${workspaceFolder}/mobile", "program": "lib/main.dart", "deviceId": "chrome" },
     { "name": "PathClear legacy camera experiment", "request": "launch", "type": "dart", "cwd": "${workspaceFolder}/mobile", "program": "lib/experimental_main.dart" }
   ]

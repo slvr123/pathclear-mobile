@@ -37,14 +37,39 @@ I still need to verify the actual phone's hotspot behavior without internet and 
 
 ## Verification
 
-I passed all 62 Flutter tests and clean static analysis after this change.
-The existing compact-screen checks pass in light and dark themes at 1x, 2x, and 3x text scale.
+I passed all 78 Flutter tests and clean static analysis after this change.
+The 320-pixel guideline matrix in `test/companion_widget_test.dart` runs `labeledTapTargetGuideline`, `androidTapTargetGuideline` and `MinimumTextContrastGuidelineAAA` on every scroll step of Home, Guidance, Device, Settings, Device information and Processing mode, in four themes (light, dark, high-contrast light, high-contrast dark) at 1x, 2x and 3x text scale: 12 tests.
+At 1x and 2x any failure fails the suite.
+At 3x the checks still run, but only print what fails: ADR 0004 requires text resize to 2x and treats 3x as best effort.
+A separate test guards that every navigation tab's selected icon differs from its unselected icon, so the selected tab never relies on colour alone.
+The manual evidence (TalkBack, font scale, Remove animations, high-contrast text and Accessibility Scanner, per screen) is the blank [accessibility checklist](accessibility-checklist.md); its results go in `android-verification.md` when it is run.
 The full companion workflow caught expansion panels closing when a status notice appeared; I retained panel state using stable page-storage keys and reran the workflow successfully.
 I rendered and inspected Home, Guidance, Device, and Settings with real fonts.
 I launched the Android app, opened the new camera entry, granted camera permission, and received a segmentation result from an emulator camera frame.
 I also started repeated analysis and inspected a fresh updated overlay.
 After backgrounding, Android's camera service reported no active camera clients, confirming camera release.
 The emulator verifies software flow, not physical-phone image quality, latency, model accuracy, or walking usability.
+
+## WCAG 2.2 AA
+
+I describe the companion as "self-assessed against WCAG 2.2 AA using the WCAG2ICT mapping", plus three AAA criteria: 1.4.6 (7:1 text contrast), 2.5.5 (44-pixel targets, which the 48 dp targets already meet) and 2.3.3 (the device-panel entrance honours Remove animations).
+It is not a formal conformance claim; [ADR 0004](adr/0004-wcag-22-aa-self-assessed-target.md) records the target, scope and accepted exceptions.
+The scope is what `main.dart` launches: the welcome screen, app bar, navigation bar, Home, Guidance preferences, Device (with Device information), Settings and Processing mode.
+I treat this as a compliance pass: the look described under "Visual refinement" stays, and only what failed changed.
+
+I hold all text to 7:1 against its background, or 4.5:1 for large text.
+I require 3:1 only where a border is the sole cue for a control: outlined buttons, the unselected switch and the unselected radio.
+The seed outline already gives those at least 4.2:1 in light and dark; no test checks it, so the checklist and Accessibility Scanner do.
+Card and navigation-bar borders are decoration, so they stay soft.
+The selected tab uses a filled icon in addition to its indicator colour.
+I add high-contrast light and dark themes that Android selects from its own high-contrast setting, which Flutter reports on API 34 and later; there is no in-app switch.
+
+I announce status changes politely in the message card on every tab, with separate live regions for the notice and the error so a new notice is heard while an error stays shown.
+The notices include glasses disconnected or reconnected, processing-mode changes, guidance started, stopped or paused, battery at 20 percent or below (once per drop), and action results; errors include failed status reads and failed device actions.
+I never mirror individual obstacle alerts into TalkBack, because the glasses already speak them.
+
+The automated evidence is the guideline matrix in `test/companion_widget_test.dart`, described under "Verification".
+The manual evidence is the [accessibility checklist](accessibility-checklist.md).
 
 ## Visual refinement
 

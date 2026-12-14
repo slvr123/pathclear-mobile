@@ -11,6 +11,8 @@ import '../services/companion_store.dart';
 import '../services/guidance_engine.dart';
 import '../services/perception_service.dart';
 
+const lowBatteryPercent = 20;
+
 class CompanionController extends ChangeNotifier {
   CompanionController({
     required this.store,
@@ -35,7 +37,7 @@ class CompanionController extends ChangeNotifier {
   StreamSubscription<PathClearEvent>? _eventSubscription;
   bool loading = true, storageReady = false, saving = false;
   bool working = false, syncing = false, guidanceRunning = false;
-  bool _disposed = false, _speaking = false;
+  bool _disposed = false, _speaking = false, _batteryLow = false;
   int _stateRevision = 0, _sessionToken = 0, _speechToken = 0;
   int _sessionOperations = 0;
   String? error, notice, lastGuidance;
@@ -109,17 +111,34 @@ class CompanionController extends ChangeNotifier {
   void _receiveState(PathClearDeviceState state) {
     if (_disposed) return;
     _stateRevision++;
+    final wasConnected = _device.connected;
+    final previousMode = effectiveMode;
     _device = state;
     if (!state.connected) {
       _syncedPayload = null;
       _lastSync = null;
     }
-    if (guidanceRunning &&
-        (effectiveMode == null || effectiveMode != _sessionMode)) {
-      unawaited(stopGuidance());
-      notice =
-          'Demo guidance paused after the device or processing mode changed. Start again when ready.';
-    }
+    // Status announcements go through `notice`, a polite live region on every tab (docs/companion-foundation.md).
+    final mode = effectiveMode;
+    final level = state.batteryLevel;
+    final modeLost = guidanceRunning && (mode == null || mode != _sessionMode);
+    final low = level != null && level <= lowBatteryPercent;
+    final batteryDropped = low && !_batteryLow;
+    if (level != null) _batteryLow = low;
+    final announcement = [
+      if (storageReady && wasConnected != state.connected)
+        state.connected ? 'Glasses reconnected.' : 'Glasses disconnected.'
+      else if (storageReady && mode != previousMode)
+        mode == null
+            ? '$readiness.'
+            : 'Processing mode changed to ${mode.label}.',
+      if (modeLost)
+        'Demo guidance paused after the device or processing mode changed. Start again when ready.',
+      if (batteryDropped) 'Glasses battery low: $level percent.',
+    ].join(' ');
+    // Runs to its first await, setting "stopped"; the line below replaces it.
+    if (modeLost) unawaited(stopGuidance());
+    if (announcement.isNotEmpty) notice = announcement;
     _notify();
   }
 
@@ -164,7 +183,11 @@ class CompanionController extends ChangeNotifier {
     _notify();
     try {
       await perception.start(mode);
-      if (_disposed || token != _sessionToken) await perception.stop();
+      if (_disposed || token != _sessionToken) {
+        await perception.stop();
+      } else {
+        notice = 'Demo guidance started.';
+      }
     } catch (_) {
       guidanceRunning = false;
       error = 'Could not start demo guidance. Try again.';
@@ -179,6 +202,7 @@ class CompanionController extends ChangeNotifier {
     if (_disposed) return;
     _sessionOperations++;
     _sessionToken++;
+    if (guidanceRunning) notice = 'Demo guidance stopped.';
     guidanceRunning = false;
     _sessionMode = null;
     _notify();

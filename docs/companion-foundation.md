@@ -122,10 +122,12 @@ I reuse Android offline TTS, with phone-speaker and Bluetooth output choices.
 Automatic speech yields to TalkBack by default; explicit speech tests and Repeat remain available.
 
 I use standard labeled buttons, switches, radio groups, and navigation destinations with semantic roles and states.
-I mark headings and important status changes, merge status labels and values, and represent statuses with words as well as color.
+I mark headings, merge status labels and values, and represent statuses with words as well as color.
+Status changes are announced politely through the message card's live region, which every tab shows: operating mode change, glasses disconnected or reconnected, demo guidance started, stopped or paused, battery low (once each time the level drops to 20 % or below; unknown never counts as low), and errors.
+Individual guidance messages are not mirrored to TalkBack: the glasses already speak them. The Home "Latest demo message" text and Repeat button stay, without a live region, and the Home readiness line is no longer a second live region.
 I use reading-order focus traversal, scrollable pages, large touch targets, and the system text scaler.
 Status rows stack on narrow screens or with large fonts.
-I retain the high-contrast light and dark theme.
+When Android's high-contrast text setting is on (API 34+), the app switches to high-contrast light and dark themes: secondary text matches primary text, and outlines, dividers and the selected-tab indicator are darkened to at least 3:1 (outlines 4.5:1).
 
 ## Initial foundation verification
 
