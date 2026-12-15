@@ -26,13 +26,12 @@ I retain the unchanged seven-active-category model and its existing preprocessin
 ## Joining a phone hotspot
 
 I turn on a 2.4 GHz phone hotspot and note its network name and password.
-I configure the camera firmware's `ssid` and `password` variables with those values and flash the board.
-The existing `CameraWebServerWithTOF` sketch calls `WiFi.begin(ssid, password)` at startup, waits for a connection, and prints `WiFi.localIP()` to Serial Monitor.
-I use the resulting address in the experimental camera app, normally `http://<camera-ip>:81/stream` for this camera-server transport.
+I set `WIFI_SSID` and `WIFI_PASSWORD` in `firmware/config.h` to those values and flash the glasses, following [the firmware README](../../firmware/README.md).
+The firmware joins the hotspot with automatic reconnect and does not block startup while it waits; typing `s` in Serial Monitor, or reading the BLE Status characteristic, shows its IP address.
+I use that address in the experimental camera app, normally `http://<glasses-ip>:81/stream`.
 I leave the hotspot running while testing and recheck the assigned IP after reconnects.
 Changing credentials currently requires a firmware update; I have not built an in-app provisioning flow.
-I avoid putting real network credentials into screenshots, documentation, or Git commits.
-The current firmware waits indefinitely if it cannot join, so incorrect credentials or an unavailable hotspot require correction before the camera server starts.
+I avoid putting real network credentials into screenshots, documentation, or Git commits, so I put the placeholders back in `config.h` before committing.
 I still need to verify the actual phone's hotspot behavior without internet and the board's reconnect behavior.
 
 ## Verification
@@ -42,7 +41,7 @@ The 320-pixel guideline matrix in `test/companion_widget_test.dart` runs `labele
 At 1x and 2x any failure fails the suite.
 At 3x the checks still run, but only print what fails: ADR 0004 requires text resize to 2x and treats 3x as best effort.
 A separate test guards that every navigation tab's selected icon differs from its unselected icon, so the selected tab never relies on colour alone.
-The manual evidence (TalkBack, font scale, Remove animations, high-contrast text and Accessibility Scanner, per screen) is the blank [accessibility checklist](accessibility-checklist.md); its results go in `android-verification.md` when it is run.
+The manual evidence (TalkBack, font scale, Remove animations, high-contrast text and Accessibility Scanner, per screen) is the blank [accessibility checklist](accessibility-checklist.md); its results go in [the verification log](verification-log.md) when it is run.
 The full companion workflow caught expansion panels closing when a status notice appeared; I retained panel state using stable page-storage keys and reran the workflow successfully.
 I rendered and inspected Home, Guidance, Device, and Settings with real fonts.
 I launched the Android app, opened the new camera entry, granted camera permission, and received a segmentation result from an emulator camera frame.
@@ -53,7 +52,7 @@ The emulator verifies software flow, not physical-phone image quality, latency, 
 ## WCAG 2.2 AA
 
 I describe the companion as "self-assessed against WCAG 2.2 AA using the WCAG2ICT mapping", plus three AAA criteria: 1.4.6 (7:1 text contrast), 2.5.5 (44-pixel targets, which the 48 dp targets already meet) and 2.3.3 (the device-panel entrance honours Remove animations).
-It is not a formal conformance claim; [ADR 0004](adr/0004-wcag-22-aa-self-assessed-target.md) records the target, scope and accepted exceptions.
+It is not a formal conformance claim; [ADR 0004](../adr/0004-wcag-22-aa-self-assessed-target.md) records the target, scope and accepted exceptions.
 The scope is what `main.dart` launches: the welcome screen, app bar, navigation bar, Home, Guidance preferences, Device (with Device information), Settings and Processing mode.
 I treat this as a compliance pass: the look described under "Visual refinement" stays, and only what failed changed.
 

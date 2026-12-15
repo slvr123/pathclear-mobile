@@ -36,5 +36,5 @@ When needs conflict, the blind TalkBack participant comes first, the low-vision 
 ## Consequences
 
 - Individual alerts are never mirrored into a TalkBack live region, so two voices don't speak at once. Mode changes, link loss or recovery, guidance start or stop, battery low and errors are announced politely.
-- Until [0003](0003-phrase-ids-over-ble.md) is built, the phone itself speaks alerts with Android TTS, which can overlap TalkBack. That collision belongs to the TalkBack checklist, not to this ADR.
+- Until ADR 0003 (phrase IDs over BLE, not written yet) is built, the phone itself speaks alerts with Android TTS, which can overlap TalkBack. That collision belongs to the TalkBack checklist, not to this ADR.
 - New screens inherit the target. A screen added to the participant path must pass the same matchers before it ships.

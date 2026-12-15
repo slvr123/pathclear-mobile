@@ -42,7 +42,7 @@ I expose four tabs: Home, Guidance, Device, and Settings.
 Processing Mode and Device Information sit one level below their parent screens.
 Home places its Start/Pause control before the detailed status list.
 Settings links to Guidance instead of repeating every preference.
-I preserve the previous README as `docs/experimental-android.md`.
+I preserve the previous README as [the build-3 experiment README](../history/build-3-experiment-readme.md).
 
 ## Contracts and modes
 
@@ -82,13 +82,13 @@ Continuous physical failover is pending.
 I retain the local HTTP/MJPEG camera transport in the experimental launch.
 For a phone-hosted network, I configure the ESP32 as a Wi-Fi station joining the phone's 2.4 GHz hotspot and use its assigned private IPv4 address in the camera screen.
 The camera and inference data path is local; a home router and internet connection are not part of that path.
-I still need to verify hotspot behavior, addressing, and reconnects on the actual phone and camera firmware.
-An ESP32-CAM board with camera, suitable power, flashed camera-server firmware, and an Android phone is enough for the first camera-link test.
-A USB programmer is also needed if that board cannot be flashed directly over USB.
-This does not test ToF, glasses audio, or the new companion's mock device transport.
-I retain ToF as a separate measured-distance input for obstacle warnings, with sensor model confirmation, wiring, firmware readings, and timestamped app integration still pending.
-I found an existing `CameraWebServerWithTOF` sketch beside this repository that targets VL53L1X and prints millimeter readings to serial.
-I still need to confirm the physical module and carry valid, timestamped readings to the app; serial output is not app integration.
+I still need to verify hotspot behavior, addressing, and reconnects on the actual phone and glasses.
+I retain ToF as a separate measured-distance input for obstacle warnings.
+
+The glasses firmware now lives in this repository under `firmware/`, described in [the firmware README](../../firmware/README.md).
+It targets a XIAO ESP32S3 Sense with a VL53L1X, streams MJPEG on port 81, and exposes a BLE service carrying distance in millimetres, phrase IDs, the alert threshold, and a status string with the glasses' IP address.
+It has been syntax-checked but not flashed, and the companion does not use its BLE service yet; the mock device repository still stands in for it.
+It replaces the earlier ESP32-CAM `CameraWebServerWithTOF` sketch, which only printed distance to serial.
 
 ## Preferences and synchronization
 
@@ -159,7 +159,7 @@ The current APK is `mobile/build/app/outputs/flutter-apk/app-debug.apk`; the ear
 
 | Integration | Next step |
 | --- | --- |
-| ESP32 | Replace the device repository with telemetry and acknowledged mode commands; define discovery, framing, reconnects, capabilities, and firmware identity |
+| ESP32 | Replace the device repository with a client for the firmware's BLE service (section 6 of the firmware README); then add acknowledged mode commands, reconnects, capabilities, and firmware identity |
 | Fast-SCNN | Add phone perception after the final interface and locally fine-tuned artifact are ready; map outputs to events without treating segmentation as distance |
 | FOMO/CNN | Run inference on glasses and convert supported detections to events with source and timestamps |
 | ToF | Supply calibrated distance readings with timestamps/validity, then associate them with detections where supported |
@@ -174,7 +174,7 @@ Demo scenarios reset on restart; user preferences persist, while demo sync ackno
 I preserve the old native permissions and model assets for the separate experiment, and will review them before a companion-only release.
 The earlier build-3 APK and guides describe the camera experiment.
 Production signing, real hardware integration, and model-driven live guidance remain pending.
-I keep exact launch and verification commands in the [README](../README.md).
+I keep exact launch and verification commands in the [README](../../README.md).
 
 ## Simpler interface and phone-camera follow-up
 

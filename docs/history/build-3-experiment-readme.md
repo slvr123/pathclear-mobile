@@ -1,7 +1,7 @@
-I keep this build-3 guide for the preserved camera and inference experiment.
-I launch the companion app from `mobile/lib/main.dart` and the older experiment from `mobile/lib/experimental_main.dart`.
+# PathClear Android - build 3 experiment README
 
-# PathClear Android
+> Historical: this was the repository README for build 3 of the camera and inference experiment, not the current companion app or `firmware/`.
+> I launch the companion app from `mobile/lib/main.dart` and the older experiment from `mobile/lib/experimental_main.dart`.
 
 I am building the Android app in `mobile/` using Flutter.
 The original repository contained a compiled React bundle inside `index.html`, without the original components, package manifest or build configuration.
@@ -85,7 +85,7 @@ The browser target is a UI preview and deliberately does not run TFLite.
 For emulator speech testing, I explicitly enable **Phone audio for testing** in Diagnostics, then complete the Device audio check.
 That override resets when the app process restarts.
 
-See [the Android handoff](docs/android-handoff.md) for the model contract and remaining device checks.
+See [the Android handoff](android-baseline-handoff.md) for the model contract and remaining device checks.
 
-I describe the current workflow, audio routing and remaining hardware checks in [the build-3 eyewear guide](docs/eyewear-build3.md).
-The earlier [voice and stream guide](docs/voice-and-stream.md) describes build 2 and is retained for history.
+I describe the current workflow, audio routing and remaining hardware checks in [the build-3 eyewear guide](build-3-eyewear.md).
+The earlier [voice and stream guide](build-2-voice-and-stream.md) describes build 2 and is retained for history.

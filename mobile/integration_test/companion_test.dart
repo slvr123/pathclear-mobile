@@ -36,7 +36,7 @@ void main() {
           'settings': const CompanionSettings().toJson(),
         }),
       );
-      final c = app.createCompanionController();
+      final c = app.createCompanionController(demo: true);
       try {
         await c.load();
         await tester.pumpWidget(PathClearCompanionApp(controller: c));

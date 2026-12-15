@@ -1,5 +1,7 @@
 # Voice and ESP32 stream - build 2
 
+> Historical: this describes build 2 of the camera experiment (`mobile/lib/experimental_main.dart`) and the earlier ESP32-CAM firmware, not the current companion app or `firmware/`.
+
 I made ESP32 streaming the default camera input after confirming that the earlier hardware used `/stream`.
 I kept the frozen epoch-16 TFLite export with seven active classes: Road, Sidewalk, Person, Vehicle, Boundary, Obstacle and Vegetation.
 I did not retrain the model or enable the three classes awaiting local data.

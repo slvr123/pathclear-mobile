@@ -1,6 +1,9 @@
-# Android verification - 2026-09-30
+# Verification log
 
-I retain the earlier build checks below as history; the build-3 section records the current application.
+Dated records of builds, automated test runs, and manual checks, oldest first. New results go at the end.
+The build 2 and build 3 sections describe the camera experiment; later sections describe the companion app.
+
+## Android baseline - 2026-09-30
 
 I verified the application source with Flutter 3.41.5 and Dart 3.11.3 on Windows.
 
