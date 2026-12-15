@@ -109,6 +109,7 @@ static void audioTask(void *) {
     playing = true;
     char path[24];
     snprintf(path, sizeof(path), "/clips/%03u.wav", id);
+    Serial.printf("[amp] playing phrase %u\n", id);
     if (!playWav(path)) {
       Serial.printf("[audio] no usable clip for phrase %u, beeping instead\n", id);
       beep(id <= 4 ? id : 2);
@@ -128,6 +129,11 @@ bool audioBegin() {
   }
   audioQueue = xQueueCreate(8, sizeof(uint8_t));
   xTaskCreatePinnedToCore(audioTask, "audio", 4096, nullptr, 3, nullptr, 1);
+  int clips = 0;
+  File dir = LittleFS.open("/clips");
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) clips++;
+  Serial.printf("[amp] I2S ok (BCLK %d, LRC %d, DIN %d), %d clips in flash, volume %d%%\n", PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DIN, clips,
+                AUDIO_VOLUME_PERCENT);
   return true;
 }
 

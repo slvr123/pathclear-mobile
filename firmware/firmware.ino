@@ -83,6 +83,14 @@ static void standaloneAlert(uint16_t mm, bool valid) {
   }
 }
 
+static void printStatus() {
+  Serial.printf("[status] mode=%s ble=%s heartbeat=%s wifi=%s ip=%s cam=%s tof=%s last=%u mm amp=%s thr=%u mm heap=%u\n",
+                mode == MODE_PHONE ? "phone" : "standalone", bleConnected() ? "connected" : "advertising",
+                bleConnected() && millis() - bleLastHeartbeatMs() < HEARTBEAT_TIMEOUT_MS ? "ok" : "none", wifiLinkUp() ? "up" : "down",
+                wifiIp().c_str(), cameraReady() ? "ok" : "fail", tofOk() ? "ok" : "fail", lastValid ? lastMm : 0, audioBusy() ? "playing" : "idle",
+                thresholdMm, (unsigned)ESP.getFreeHeap());
+}
+
 static void handleSerial() {
   if (!Serial.available()) return;
   String line = Serial.readStringUntil('\n');
@@ -94,8 +102,7 @@ static void handleSerial() {
     prefs.putUShort("thr", thresholdMm);
     Serial.printf("threshold = %u mm\n", thresholdMm);
   } else if (line == "s") {
-    Serial.printf("mode=%s ip=%s ble=%d wifi=%d tof=%s last=%u mm thr=%u mm heap=%u\n", mode == MODE_PHONE ? "phone" : "standalone", wifiIp().c_str(),
-                  bleConnected(), wifiLinkUp(), tofOk() ? "ok" : "fail", lastValid ? lastMm : 0, thresholdMm, (unsigned)ESP.getFreeHeap());
+    printStatus();
   } else {
     Serial.println("commands: s = status, p<N> = play phrase N, t<mm> = set threshold");
   }
@@ -166,7 +173,7 @@ void loop() {
   static bool lastWifi = false;
   if (wifiLinkUp() != lastWifi) { lastWifi = !lastWifi; publishStatus(); }
 
-  if (now - lastStatusAt > 5000) { lastStatusAt = now; publishStatus(); }
+  if (now - lastStatusAt > 5000) { lastStatusAt = now; publishStatus(); printStatus(); }
   handleSerial();
   delay(5);
 }

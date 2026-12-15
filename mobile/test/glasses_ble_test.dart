@@ -48,4 +48,9 @@ void main() {
     expect(() => hotspotPayload('Phone', 'short'), throwsFormatException);
     expect(() => hotspotPayload('Phone', 'p' * 65), throwsFormatException);
   });
+  test('ToF reading is little-endian millimetres, 0xFFFF is no reading', () {
+    expect(tofMillimetres([0xdc, 0x05]), 1500);
+    expect(tofMillimetres([0xff, 0xff]), isNull);
+    expect(tofMillimetres([1]), isNull);
+  });
 }

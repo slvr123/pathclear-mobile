@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../controllers/companion_controller.dart';
 import '../services/companion_device.dart';
+import '../services/esp32_camera.dart';
 import 'components.dart';
 import 'companion_components.dart';
 
@@ -63,6 +65,8 @@ class CompanionDevicePage extends StatelessWidget {
             ],
           ),
         ),
+        if (wifi != null && d.connected && wifi.glassesIp != null)
+          GlassesPreview(ip: wifi.glassesIp!, distanceMm: wifi.distanceMm),
         FilledButton(
           onPressed: c.busy ? null : c.reconnect,
           child: Text('Reconnect $label'),
@@ -234,4 +238,110 @@ class _HotspotFormState extends State<HotspotForm> {
       ),
     );
   }
+}
+
+/// Live camera view with the ToF distance drawn on top. Shown only while the
+/// glasses are reachable over both Bluetooth and Wi-Fi.
+class GlassesPreview extends StatefulWidget {
+  const GlassesPreview({super.key, required this.ip, required this.distanceMm});
+  final String ip;
+  final ValueListenable<int?> distanceMm;
+  @override
+  State<GlassesPreview> createState() => _GlassesPreviewState();
+}
+
+class _GlassesPreviewState extends State<GlassesPreview> {
+  late Stream<Uint8List> frames = mjpegFrames('http://${widget.ip}:81/stream');
+
+  @override
+  void didUpdateWidget(GlassesPreview old) {
+    super.didUpdateWidget(old);
+    if (old.ip != widget.ip) _restart();
+  }
+
+  void _restart() =>
+      setState(() => frames = mjpegFrames('http://${widget.ip}:81/stream'));
+
+  static String distanceText(int? mm) =>
+      mm == null ? 'Distance: no reading' : 'Distance: $mm mm';
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('Live preview'),
+        AspectRatio(
+          aspectRatio: 4 / 3,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: ColoredBox(
+              color: Colors.black,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  StreamBuilder<Uint8List>(
+                    stream: frames,
+                    builder: (context, snap) {
+                      if (snap.hasError) {
+                        return Center(
+                          child: Text(
+                            'Video unavailable: ${snap.error}',
+                            style: const TextStyle(color: Colors.white),
+                            textAlign: TextAlign.center,
+                          ),
+                        );
+                      }
+                      if (!snap.hasData) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Waiting for video',
+                          ),
+                        );
+                      }
+                      return Image.memory(
+                        snap.data!,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        semanticLabel: 'Live camera view from the glasses',
+                      );
+                    },
+                  ),
+                  Positioned(
+                    left: 8,
+                    bottom: 8,
+                    child: ValueListenableBuilder<int?>(
+                      valueListenable: widget.distanceMm,
+                      builder: (context, mm, _) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            distanceText(mm),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        TextButton(onPressed: _restart, child: const Text('Restart video')),
+      ],
+    ),
+  );
 }

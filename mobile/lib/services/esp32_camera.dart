@@ -42,6 +42,9 @@ class JpegFrameReader {
   final int maxBytes;
   final BytesBuilder _frame = BytesBuilder(copy: false);
   int _previous = -1, _received = 0;
+
+  /// Bytes of the last chunk used up to the end of the returned frame.
+  int consumed = 0;
   bool _started = false, _done = false;
   Uint8List? add(List<int> chunk) {
     if (_done) {
@@ -60,6 +63,7 @@ class JpegFrameReader {
       } else if (_started && _previous == 0xff && byte == 0xd9) {
         _frame.add(chunk.sublist(segmentStart, i + 1));
         _done = true;
+        consumed = i + 1;
         return _frame.takeBytes();
       }
       _previous = byte;
@@ -69,6 +73,51 @@ class JpegFrameReader {
     }
     return null;
   }
+}
+
+/// Every frame of the firmware's MJPEG stream, for a live preview. Cancelling
+/// the subscription closes the connection.
+Stream<Uint8List> mjpegFrames(
+  String address, {
+  http.Client Function()? createClient,
+  Duration stallTimeout = const Duration(seconds: 5),
+}) {
+  final client = (createClient ?? http.Client.new)();
+  late final StreamController<Uint8List> out;
+  out = StreamController<Uint8List>(
+    onListen: () async {
+      try {
+        final response = await client.send(
+          http.Request('GET', cameraFrameUri(address))..followRedirects = false,
+        );
+        if (response.statusCode != 200) {
+          throw StateError('Camera returned HTTP ${response.statusCode}.');
+        }
+        var reader = JpegFrameReader();
+        await for (final chunk in response.stream.timeout(stallTimeout)) {
+          var rest = chunk;
+          while (rest.isNotEmpty && out.hasListener) {
+            final frame = reader.add(rest);
+            if (frame == null) break;
+            out.add(frame);
+            rest = rest.sublist(reader.consumed);
+            reader = JpegFrameReader();
+          }
+          if (!out.hasListener) return;
+        }
+        throw StateError('Camera stream ended.');
+      } on TimeoutException {
+        out.addError(StateError('Camera stopped sending.'));
+      } catch (e) {
+        if (out.hasListener) out.addError(e);
+      } finally {
+        client.close();
+        unawaited(out.close());
+      }
+    },
+    onCancel: client.close,
+  );
+  return out.stream;
 }
 
 class Esp32Camera {

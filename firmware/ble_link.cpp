@@ -18,7 +18,7 @@ class ServerCb : public BLEServerCallbacks {
   void onConnect(BLEServer *) override { connected = true; lastHeartbeat = millis(); Serial.println("[ble] phone connected"); }
   void onDisconnect(BLEServer *) override {
     connected = false;
-    Serial.println("[ble] phone disconnected");
+    Serial.println("[ble] phone disconnected, advertising again");
     BLEDevice::startAdvertising();
   }
 };
@@ -88,6 +88,7 @@ void bleBegin(uint16_t thresholdMm) {
   adv->addServiceUUID(UUID_SERVICE);
   adv->setScanResponse(true);
   BLEDevice::startAdvertising();
+  Serial.printf("[ble] advertising as \"%s\", address %s\n", BLE_DEVICE_NAME, BLEDevice::getAddress().toString().c_str());
 }
 
 bool bleConnected() { return connected; }

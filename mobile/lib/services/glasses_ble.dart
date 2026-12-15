@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../model/companion_settings.dart';
 import '../model/device_state.dart';
@@ -8,6 +8,7 @@ import 'companion_device.dart';
 
 // Mirror of firmware/config.h. Change both together and bump FW_VERSION.
 final glassesService = Guid('7a1c0001-5f3e-4c8b-9d2a-70617468636c');
+final _tofUuid = Guid('7a1c0002-5f3e-4c8b-9d2a-70617468636c');
 final _phraseUuid = Guid('7a1c0003-5f3e-4c8b-9d2a-70617468636c');
 final _thresholdUuid = Guid('7a1c0004-5f3e-4c8b-9d2a-70617468636c');
 final _statusUuid = Guid('7a1c0005-5f3e-4c8b-9d2a-70617468636c');
@@ -20,6 +21,13 @@ Map<String, String> parseGlassesStatus(String text) => {
     if (part.indexOf('=') case final i when i > 0)
       part.substring(0, i).trim(): part.substring(i + 1).trim(),
 };
+
+/// ToF characteristic: uint16 little endian, millimetres; 0xFFFF means no valid reading.
+int? tofMillimetres(List<int> v) {
+  if (v.length < 2) return null;
+  final mm = v[0] | v[1] << 8;
+  return mm == 0xffff ? null : mm;
+}
 
 PathClearDeviceState glassesState(Map<String, String> s) {
   final tof = s['tof'] == 'ok';
@@ -60,6 +68,9 @@ abstract interface class GlassesWifiSetup {
   Future<void> sendHotspot(String ssid, String password);
   String? get glassesIp;
 
+  /// Latest ToF reading in millimetres; null when out of range or disconnected.
+  ValueListenable<int?> get distanceMm;
+
   /// Why the glasses cannot be reached, when the user can fix it; null while simply searching.
   String? get linkProblem;
 }
@@ -87,6 +98,8 @@ class BleDeviceRepository
   Completer<void>? _lost;
   @override
   String? linkProblem;
+  @override
+  final ValueNotifier<int?> distanceMm = ValueNotifier(null);
 
   @override
   bool get isMock => false;
@@ -130,6 +143,7 @@ class BleDeviceRepository
       unawaited(_device?.disconnect().catchError((Object _) {}));
       _phrase = _threshold = _statusChar = _hotspot = null;
       _status = const {};
+      distanceMm.value = null;
       _emit(const PathClearDeviceState());
       if (!_disposed) await Future<void>.delayed(retry);
     }
@@ -197,6 +211,12 @@ class BleDeviceRepository
     );
     await status.setNotifyValue(true);
     await status.read();
+    if (chars[_tofUuid] case final tof?) {
+      device.cancelWhenDisconnected(
+        tof.onValueReceived.listen((v) => distanceMm.value = tofMillimetres(v)),
+      );
+      await tof.setNotifyValue(true);
+    }
     _applyPreference();
   }
 
@@ -271,6 +291,7 @@ class BleDeviceRepository
     unawaited(_device?.disconnect().catchError((Object _) {}));
     if (_lost?.isCompleted == false) _lost!.complete();
     unawaited(_states.close());
+    distanceMm.dispose();
   }
 }
 
