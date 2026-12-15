@@ -76,6 +76,28 @@ void main() {
       expect(client.closed, true);
     },
   );
+  test(
+    'live preview yields every frame, even two in one network chunk',
+    () async {
+      final second = [255, 216, 9, 255, 217];
+      final body = [
+        ...wire,
+        ...ascii.encode('Content-Length: 5\r\n\r\n'),
+        ...second,
+      ];
+      final frames = await mjpegFrames(
+        'http://192.168.4.1',
+        createClient: () => MockClient(
+          (_) async => http.Response.bytes(
+            body,
+            200,
+            headers: {'content-type': 'multipart/x-mixed-replace'},
+          ),
+        ),
+      ).take(2).toList();
+      expect(frames, [jpeg, second]);
+    },
+  );
 }
 
 class TrackingClient extends http.BaseClient {
