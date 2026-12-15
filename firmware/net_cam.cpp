@@ -56,14 +56,47 @@ bool cameraBegin() {
   }
   esp_err_t err = esp_camera_init(&c);
   cameraOk = (err == ESP_OK);
-  if (!cameraOk) Serial.printf("[cam] init failed 0x%x - reseat the camera ribbon and the Sense board\n", err);
-  return cameraOk;
+  if (!cameraOk) {
+    Serial.printf("[cam] init failed 0x%x - reseat the camera ribbon and the Sense board\n", err);
+    return false;
+  }
+  sensor_t *s = esp_camera_sensor_get();
+  Serial.printf("[cam] ok: sensor PID 0x%x, frame size %d, %d frame buffers in %s\n", s ? s->id.PID : 0, c.frame_size, c.fb_count,
+                c.fb_location == CAMERA_FB_IN_PSRAM ? "PSRAM" : "DRAM");
+  return true;
+}
+
+// Runs on the Wi-Fi event task. Repeated identical disconnect reasons are printed once.
+static void wifiEvent(arduino_event_id_t e, arduino_event_info_t info) {
+  static uint8_t lastReason = 0;
+  switch (e) {
+    case ARDUINO_EVENT_WIFI_STA_CONNECTED: Serial.printf("[wifi] associated with %s\n", WiFi.SSID().c_str()); break;
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+      lastReason = 0;
+      Serial.printf("[wifi] connected, ip %s, rssi %d dBm\n", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str(), WiFi.RSSI());
+      break;
+    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: {
+      uint8_t r = info.wifi_sta_disconnected.reason;
+      if (r == lastReason) break;
+      lastReason = r;
+      const char *hint = r == WIFI_REASON_NO_AP_FOUND ? " - hotspot not found: wrong name, off, or 5 GHz only (ESP32-S3 needs 2.4 GHz)"
+                       : (r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT) ? " - wrong password?"
+                       : "";
+      Serial.printf("[wifi] disconnected, reason %u%s\n", r, hint);
+      break;
+    }
+    case ARDUINO_EVENT_WIFI_AP_STACONNECTED: Serial.println("[wifi] phone joined the glasses network"); break;
+    case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.println("[wifi] phone left the glasses network"); break;
+    default: break;
+  }
 }
 
 void wifiBegin() {
+  WiFi.onEvent(wifiEvent);
 #if WIFI_USE_SOFTAP
   WiFi.mode(WIFI_AP);
   WiFi.softAP(SOFTAP_SSID, SOFTAP_PASSWORD);
+  Serial.printf("[wifi] SoftAP \"%s\" up at %s\n", SOFTAP_SSID, WiFi.softAPIP().toString().c_str());
 #else
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -71,6 +104,8 @@ void wifiBegin() {
   p.begin("wifi", true);
   String ssid = p.getString("ssid", WIFI_SSID), password = p.getString("pw", WIFI_PASSWORD);
   p.end();
+  if (ssid == WIFI_SSID) Serial.println("[wifi] no hotspot saved yet - send it from the app's Device tab over BLE");
+  Serial.printf("[wifi] joining \"%s\"\n", ssid.c_str());   // never print the password
   WiFi.begin(ssid.c_str(), password.c_str());
 #endif
   WiFi.setSleep(true);   // modem sleep; required when Wi-Fi and BLE run together
@@ -111,7 +146,7 @@ void wifiSetCredentials(const String &ssid, const String &password) {
   p.end();
   WiFi.disconnect();
   WiFi.begin(ssid.c_str(), password.c_str());
-  Serial.printf("[wifi] joining %s\n", ssid.c_str());
+  Serial.printf("[wifi] new hotspot from the app saved, joining \"%s\"\n", ssid.c_str());
 #endif
 }
 
@@ -124,10 +159,13 @@ static esp_err_t streamHandler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   char part[96];
   esp_err_t res = ESP_OK;
+  uint32_t frames = 0;
+  Serial.println("[cam] stream client connected");
   while (res == ESP_OK) {
     uint32_t t0 = millis();
     camera_fb_t *fb = esp_camera_fb_get();
-    if (!fb) { res = ESP_FAIL; break; }
+    if (!fb) { Serial.println("[cam] frame capture failed"); res = ESP_FAIL; break; }
+    frames++;
     int n = snprintf(part, sizeof(part), "\r\n--" BOUNDARY "\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", (unsigned)fb->len);
     res = httpd_resp_send_chunk(req, part, n);
     if (res == ESP_OK) res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
@@ -137,13 +175,14 @@ static esp_err_t streamHandler(httpd_req_t *req) {
     if (spent < period) delay(period - spent);
 #endif
   }
+  Serial.printf("[cam] stream client left after %u frames\n", (unsigned)frames);
   return res;
 }
 
 static esp_err_t captureHandler(httpd_req_t *req) {
   if (!cameraOk) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "camera not available");
   camera_fb_t *fb = esp_camera_fb_get();
-  if (!fb) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "capture failed");
+  if (!fb) { Serial.println("[cam] snapshot capture failed"); return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "capture failed"); }
   httpd_resp_set_type(req, "image/jpeg");
   esp_err_t res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
   esp_camera_fb_return(fb);
@@ -233,4 +272,5 @@ void webBegin() {
     static const httpd_uri_t uStream = { .uri = "/stream", .method = HTTP_GET, .handler = streamHandler, .user_ctx = nullptr };
     httpd_register_uri_handler(stream, &uStream);
   }
+  Serial.printf("[web] port 80 %s, stream port 81 %s\n", main ? "ok" : "FAILED", stream ? "ok" : "FAILED");
 }

@@ -66,7 +66,7 @@ The XIAO has only one GND pin and one 3V3 pin, and two boards need each. Join th
    - Partition Scheme: **Default with spiffs (3MB APP/1.5MB SPIFFS)**
 5. Optional: set `WIFI_SSID` and `WIFI_PASSWORD` in `config.h` to your phone's hotspot (2.4 GHz band; the ESP32 cannot join 5 GHz). You can instead send them from the app over Bluetooth (section 6), which needs no reflash.
 6. Upload. If the port does not appear, hold the **B (boot)** button while plugging in USB.
-7. Open Serial Monitor at 115200. Type `s` and press Enter for status (it shows the IP address).
+7. Open Serial Monitor at 115200 and press the reset button. Each part logs its startup result under `[cam]`, `[amp]`, `[tof]`, `[wifi]`, `[ble]` and `[web]`, and a `[status]` line (with the IP address) follows every 5 s. Type `s` and press Enter for it at any time.
 
 ## 5. Bring-up tests, in order
 
