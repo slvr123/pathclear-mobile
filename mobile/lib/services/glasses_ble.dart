@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../model/companion_settings.dart';
 import '../model/device_state.dart';
+import '../model/pathclear_event.dart';
 import 'companion_device.dart';
 
 // Mirror of firmware/config.h. Change both together and bump FW_VERSION.
@@ -64,6 +65,25 @@ Uint8List hotspotPayload(String ssid, String password) {
   return Uint8List.fromList([...s, 10, ...p]);
 }
 
+/// Clip ID (firmware/clips/NNN.wav, README section 7) for an event; null when no clip says it.
+int? glassesPhrase(PathClearEvent e) => switch ((e.type, e.direction)) {
+  (PathClearEventType.obstacle, EventDirection.center) => 3,
+  (PathClearEventType.person, EventDirection.center) => 5,
+  (PathClearEventType.vehicle, EventDirection.center) => 6,
+  (PathClearEventType.stairs, EventDirection.center) => 7,
+  (PathClearEventType.crosswalk, EventDirection.center) => 8,
+  (PathClearEventType.obstacle, EventDirection.left) => 10,
+  (PathClearEventType.obstacle, EventDirection.right) => 11,
+  (PathClearEventType.pathDirection, EventDirection.left) => 12,
+  (PathClearEventType.pathDirection, EventDirection.right) => 13,
+  _ => null,
+};
+
+abstract interface class GlassesPhrases {
+  /// Plays clip [id] on the glasses speaker; false when it was not sent.
+  bool playPhrase(int id);
+}
+
 abstract interface class GlassesWifiSetup {
   Future<void> sendHotspot(String ssid, String password);
   String? get glassesIp;
@@ -78,7 +98,7 @@ abstract interface class GlassesWifiSetup {
 /// Real glasses over BLE. Wi-Fi carries only the camera stream, at the IP the
 /// Status characteristic reports.
 class BleDeviceRepository
-    implements PathClearDeviceRepository, GlassesWifiSetup {
+    implements PathClearDeviceRepository, GlassesWifiSetup, GlassesPhrases {
   /// [phonePipeline] false: the phone sends no alerts yet, so no heartbeat is
   /// sent and the glasses keep their own distance alerts (standalone mode).
   BleDeviceRepository({required this.phonePipeline}) {
@@ -231,6 +251,15 @@ class BleDeviceRepository
     _heartbeat = Timer.periodic(heartbeatPeriod, (_) {
       _phrase?.write([0], withoutResponse: true).catchError((Object _) {});
     });
+  }
+
+  @override
+  bool playPhrase(int id) {
+    // Same gate as the heartbeat: mock events must never reach a real speaker.
+    final phrase = _phrase;
+    if (!phonePipeline || phrase == null || id < 1 || id > 255) return false;
+    phrase.write([id], withoutResponse: true).catchError((Object _) {});
+    return true;
   }
 
   void _stopHeartbeat() {
