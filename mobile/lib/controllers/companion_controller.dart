@@ -246,9 +246,14 @@ class CompanionController extends ChangeNotifier {
     lastGuidance = message;
     lastGuidanceAt = event.timestamp;
     _notify();
-    if (settings.voiceEnabled) {
-      unawaited(_speak('Demo. $message', automatic: true));
+    if (!settings.voiceEnabled) return;
+    // The glasses clip replaces phone speech, so the alert is not heard twice.
+    final id = glassesPhrase(event);
+    if (deviceRepository case final GlassesPhrases glasses
+        when id != null && glasses.playPhrase(id)) {
+      return;
     }
+    unawaited(_speak('Demo. $message', automatic: true));
   }
 
   Future<void> _speak(String text, {bool automatic = false}) async {
