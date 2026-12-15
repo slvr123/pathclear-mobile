@@ -64,7 +64,7 @@ The XIAO has only one GND pin and one 3V3 pin, and two boards need each. Join th
    - PSRAM: **OPI PSRAM** (the camera needs it)
    - USB CDC On Boot: **Enabled**
    - Partition Scheme: **Default with spiffs (3MB APP/1.5MB SPIFFS)**
-5. Optional: set `WIFI_SSID` and `WIFI_PASSWORD` in `config.h` to your phone's hotspot (2.4 GHz band; the ESP32 cannot join 5 GHz). You can instead send them from the app over Bluetooth (section 6), which needs no reflash.
+5. Wi-Fi: by default (`WIFI_USE_SOFTAP 1`) the glasses host their own network `PathClear-Glasses` (password in `SOFTAP_PASSWORD`, glasses at `192.168.4.1`). Join it from the phone's Wi-Fi settings and choose to stay connected when the phone warns it has no internet. To have the glasses join the phone's hotspot instead, set `WIFI_USE_SOFTAP 0` and set `WIFI_SSID` / `WIFI_PASSWORD` or send them from the app over Bluetooth (section 6).
 6. Upload. If the port does not appear, hold the **B (boot)** button while plugging in USB.
 7. Open Serial Monitor at 115200 and press the reset button. Each part logs its startup result under `[cam]`, `[amp]`, `[tof]`, `[wifi]`, `[ble]` and `[web]`, and a `[status]` line (with the IP address) follows every 5 s. Type `s` and press Enter for it at any time.
 
@@ -99,7 +99,7 @@ Service `7a1c0001-5f3e-4c8b-9d2a-70617468636c`
 
 The app reads the glasses' IP from the Status characteristic, then opens `http://<ip>:81/stream`.
 
-Wireless setup without USB: after the first flash, open the PathClear app's Device tab, wait for "Connected", type the phone hotspot name and password under **Glasses Wi-Fi** and send. The glasses save them and use them after every restart, so `WIFI_SSID` / `WIFI_PASSWORD` in `config.h` are only a fallback.
+Hotspot mode only (`WIFI_USE_SOFTAP 0`): after the first flash, open the PathClear app's Device tab, wait for "Connected", type the phone hotspot name and password under **Glasses Wi-Fi** and send. The glasses save them and use them after every restart, so `WIFI_SSID` / `WIFI_PASSWORD` in `config.h` are only a fallback.
 
 The app writes phrase ID `0` every 500 ms as a heartbeat, and `PHONE_HEARTBEAT_REQUIRED` is `1`, so the glasses fall back to standalone about 3 s after the app stops. For bench tests with nRF Connect (no heartbeat) set it to `0`.
 

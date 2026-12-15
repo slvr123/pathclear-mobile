@@ -5,9 +5,9 @@
 #define FW_VERSION "0.2.0"
 
 // ---------- Wi-Fi ----------
-// 0 = glasses join the phone's hotspot (recommended: phone keeps mobile data)
+// 0 = glasses join the phone's hotspot (phone keeps mobile data)
 // 1 = glasses create their own Wi-Fi network; phone joins it; glasses IP is 192.168.4.1
-#define WIFI_USE_SOFTAP   0
+#define WIFI_USE_SOFTAP   1
 // Fallback only: the app sends the hotspot name and password over BLE (characteristic ...0006),
 // which are saved in flash and win over these. Leave these placeholders in commits.
 #define WIFI_SSID         "YOUR_PHONE_HOTSPOT_NAME"
