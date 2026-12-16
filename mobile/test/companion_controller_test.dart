@@ -1,3 +1,4 @@
+import 'package:pathclear/services/glasses_ble.dart';
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pathclear/model/companion_settings.dart';
@@ -224,4 +225,41 @@ void main() {
       expect(h.controller.error, contains('Speech unavailable'));
     },
   );
+
+  test(
+    'events with a clip play on the glasses instead of phone speech',
+    () async {
+      final glasses = _GlassesDevice();
+      final h = CompanionHarness(
+        settings: const CompanionSettings(onboarded: true, voiceEnabled: true),
+        device: glasses,
+      );
+      addTearDown(h.controller.dispose);
+      await h.controller.load();
+      await h.controller.startGuidance();
+      h.events.stream.add(h.event(direction: EventDirection.left));
+      await Future<void>.delayed(Duration.zero);
+      expect(glasses.played, [10]);
+      expect(h.audio.spoken, isEmpty);
+      // No clip for an unknown direction, so the phone speaks it.
+      h.events.stream.add(
+        h.event(
+          direction: EventDirection.unknown,
+          priority: EventPriority.urgent,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(glasses.played, [10]);
+      expect(h.audio.spoken.single, startsWith('Demo. Obstacle nearby'));
+    },
+  );
+}
+
+class _GlassesDevice extends MockDeviceRepository implements GlassesPhrases {
+  final played = <int>[];
+  @override
+  bool playPhrase(int id) {
+    played.add(id);
+    return true;
+  }
 }

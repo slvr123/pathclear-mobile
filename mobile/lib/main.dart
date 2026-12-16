@@ -5,6 +5,7 @@ import 'services/companion_audio.dart';
 import 'services/companion_device.dart';
 import 'services/companion_store.dart';
 import 'services/glasses_ble.dart';
+import 'services/glasses_guidance.dart';
 import 'services/perception_service.dart';
 import 'ui/companion_app.dart';
 import 'services/device_platform.dart';
@@ -19,8 +20,8 @@ void main() {
 /// Android talks to real glasses over BLE; other platforms and `demo: true` use the simulated device.
 CompanionController createCompanionController({bool demo = false}) {
   if (!demo && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    final perception = MockPerceptionService();
-    final glasses = BleDeviceRepository(phonePipeline: !perception.isMock);
+    final glasses = BleDeviceRepository();
+    final perception = GlassesGuidance(glasses);
     return CompanionController(
       store: CompanionPreferencesStore(),
       deviceRepository: glasses,

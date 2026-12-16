@@ -1,9 +1,9 @@
 enum ProcessingMode {
   automatic('Automatic', 'Recommended. Phone first, glasses as fallback.'),
-  full('Full Perception', 'Phone processing only. Requires a connection.'),
+  full('Full Perception', 'Request phone processing when connected.'),
   standalone(
     'Standalone Perception',
-    'Glasses processing only. Planned for basic alerts.',
+    'Glasses only. Distance alerts without the phone.',
   );
 
   const ProcessingMode(this.label, this.description);

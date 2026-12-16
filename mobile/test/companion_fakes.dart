@@ -90,20 +90,21 @@ class CompanionHarness {
     SettingsSyncService? sync,
     PerceptionService? perception,
     DateTime Function()? clock,
-  }) {
+    MockDeviceRepository? device,
+  }) : device = device ?? MockDeviceRepository() {
     if (settings != null) store.settings = settings;
     controller = CompanionController(
       store: store,
-      deviceRepository: device,
-      demoControls: device,
+      deviceRepository: this.device,
+      demoControls: this.device,
       perception: perception ?? events,
-      syncService: sync ?? MockSettingsSyncService(device),
+      syncService: sync ?? MockSettingsSyncService(this.device),
       audio: audio,
       now: clock ?? () => time,
     );
   }
   final store = MemoryCompanionStore();
-  final device = MockDeviceRepository();
+  final MockDeviceRepository device;
   final events = ControlledPerception();
   final audio = FakeCompanionAudio();
   DateTime time = DateTime(2026, 10, 3, 12);
@@ -113,11 +114,12 @@ class CompanionHarness {
     PerceptionSource source = PerceptionSource.phone,
     DateTime? timestamp,
     EventPriority priority = EventPriority.normal,
+    EventDirection direction = EventDirection.center,
   }) => PathClearEvent(
     type: type,
     source: source,
     timestamp: timestamp ?? time,
-    direction: EventDirection.center,
+    direction: direction,
     distanceMeters: 1.2,
     priority: priority,
   );

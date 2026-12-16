@@ -87,9 +87,13 @@ Stream<Uint8List> mjpegFrames(
   out = StreamController<Uint8List>(
     onListen: () async {
       try {
-        final response = await client.send(
-          http.Request('GET', cameraFrameUri(address))..followRedirects = false,
-        );
+        final response = await client
+            .send(
+              http.Request('GET', cameraFrameUri(address))
+                ..followRedirects = false,
+            )
+            .timeout(stallTimeout);
+        if (!out.hasListener) return;
         if (response.statusCode != 200) {
           throw StateError('Camera returned HTTP ${response.statusCode}.');
         }
@@ -107,7 +111,9 @@ Stream<Uint8List> mjpegFrames(
         }
         throw StateError('Camera stream ended.');
       } on TimeoutException {
-        out.addError(StateError('Camera stopped sending.'));
+        if (out.hasListener) {
+          out.addError(StateError('Camera stopped sending.'));
+        }
       } catch (e) {
         if (out.hasListener) out.addError(e);
       } finally {

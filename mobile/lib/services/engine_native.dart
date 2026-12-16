@@ -9,10 +9,11 @@ import '../model/segmentation.dart';
 import 'engine_contract.dart';
 
 SegmentationEngine createEngine() => NativeEngine();
+FrameEngine createFrameEngine() => NativeEngine();
 
 /// One interpreter in one worker. Frames are serialized by the controller;
 /// neither the 20 MiB logits nor image decoding block the UI isolate.
-class NativeEngine implements SegmentationEngine {
+class NativeEngine implements SegmentationEngine, FrameEngine {
   Isolate? _isolate;
   ReceivePort? _events;
   SendPort? _commands;
@@ -88,9 +89,10 @@ class NativeEngine implements SegmentationEngine {
 
   Future<Analysis> _request(
     String kind,
-    Uint8List data, [
+    Uint8List data, {
     Uint8List? expected,
-  ]) async {
+    int? turns,
+  }) async {
     await initialize();
     if (_disposed || _commands == null) {
       throw StateError('Model service is unavailable.');
@@ -106,6 +108,7 @@ class NativeEngine implements SegmentationEngine {
       'kind': kind,
       'data': TransferableTypedData.fromList([data]),
       'expected': expected,
+      'turns': turns,
     });
     try {
       return await result.future.timeout(const Duration(seconds: 90));
@@ -122,6 +125,10 @@ class NativeEngine implements SegmentationEngine {
       _request('image', imageBytes);
 
   @override
+  Future<Analysis> analyzeFrame(Uint8List bytes, int quarterTurns) =>
+      _request('frame', bytes, turns: quarterTurns);
+
+  @override
   Future<Analysis> verifyReference() async {
     final input = await rootBundle.load(
       'assets/reference/input_rgb_float32_le.bin',
@@ -132,7 +139,7 @@ class NativeEngine implements SegmentationEngine {
     return _request(
       'reference',
       input.buffer.asUint8List(input.offsetInBytes, input.lengthInBytes),
-      expectedPng.buffer.asUint8List(
+      expected: expectedPng.buffer.asUint8List(
         expectedPng.offsetInBytes,
         expectedPng.lengthInBytes,
       ),
@@ -188,6 +195,7 @@ void _worker((SendPort, Uint8List) start) {
           .materialize()
           .asUint8List();
       late Float32List input;
+      FrameFit? frame;
       Uint8List? expected;
       if (message['kind'] == 'reference') {
         if (data.lengthInBytes != modelWidth * modelHeight * 3 * 4) {
@@ -217,7 +225,14 @@ void _worker((SendPort, Uint8List) start) {
         if (image == null) {
           throw const FormatException('This image could not be decoded.');
         }
-        input = prepareRgb(img.bakeOrientation(image));
+        final source = img.bakeOrientation(image);
+        if (message['turns'] case final int turns) {
+          final prepared = prepareFrame(source, turns);
+          input = prepared.input;
+          frame = prepared.fit;
+        } else {
+          input = prepareRgb(source);
+        }
       }
       final timer = Stopwatch()..start();
       model.getInputTensor(0).data = input.buffer.asUint8List();
@@ -234,6 +249,7 @@ void _worker((SendPort, Uint8List) start) {
         logits,
         elapsed,
         expectedMask: expected,
+        frame: frame,
       );
       if (result.agreement != null && result.agreement! < .999) {
         throw StateError(

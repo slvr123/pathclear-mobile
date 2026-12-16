@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../controllers/companion_controller.dart';
 import '../services/companion_device.dart';
-import '../services/esp32_camera.dart';
+import 'developer_view.dart';
+import 'glasses_network_card.dart';
 import 'components.dart';
 import 'companion_components.dart';
 
@@ -19,11 +19,45 @@ class CompanionDevicePage extends StatelessWidget {
         : ready
         ? 'Ready$demo'
         : 'Unavailable';
+    Future<void> openDeveloper({required bool offline}) async {
+      if (offline || c.live == null) await c.stopGuidance();
+      if (!context.mounted) return;
+      openCompanionPage(
+        context,
+        c,
+        'Developer view',
+        () => DeveloperView(controller: c, offline: offline),
+      );
+    }
+
     return CompanionBody(
       controller: c,
       children: [
         const SectionTitle('Device'),
-        if (c.isMock) const DemoNotice(),
+        if (c.deviceRepository.isMock) const DemoNotice(),
+        AppCard(
+          child: Column(
+            children: [
+              CompanionRow(
+                title: 'Developer view',
+                icon: Icons.videocam_outlined,
+                value: wifi != null && d.connected
+                    ? 'Live camera, segmentation and distance'
+                    : 'Connect glasses over Bluetooth for live video',
+                onTap: c.busy || wifi == null || !d.connected
+                    ? null
+                    : () => openDeveloper(offline: false),
+              ),
+              const Divider(height: 1),
+              CompanionRow(
+                title: 'Offline testing',
+                icon: Icons.photo_library_outlined,
+                value: 'Try Developer view with a sample image',
+                onTap: c.busy ? null : () => openDeveloper(offline: true),
+              ),
+            ],
+          ),
+        ),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,12 +75,21 @@ class CompanionDevicePage extends StatelessWidget {
                   'Glasses Wi-Fi',
                   wifi.glassesIp == null
                       ? 'Not connected'
-                      : 'Connected, address ${wifi.glassesIp}',
+                      : 'Glasses report ${wifi.glassesIp}',
                 ),
               DeviceStatusLine(
                 'Battery',
                 d.batteryLevel == null ? 'Unknown' : '${d.batteryLevel}%$demo',
               ),
+              DeviceStatusLine(
+                'Operating mode',
+                d.currentMode?.label ?? 'Unknown',
+              ),
+              if (c.live != null)
+                DeviceStatusLine(
+                  'Firmware',
+                  c.live!.link.firmware ?? 'Unknown',
+                ),
               DeviceStatusLine('Camera', status(d.cameraReady)),
               DeviceStatusLine('ToF distance sensor', status(d.tofReady)),
               DeviceStatusLine(
@@ -65,8 +108,7 @@ class CompanionDevicePage extends StatelessWidget {
             ],
           ),
         ),
-        if (wifi != null && d.connected && wifi.glassesIp != null)
-          GlassesPreview(ip: wifi.glassesIp!, distanceMm: wifi.distanceMm),
+        if (c.live != null) const GlassesNetworkCard(),
         FilledButton(
           onPressed: c.busy ? null : c.reconnect,
           child: Text('Reconnect $label'),
@@ -87,7 +129,11 @@ class CompanionDevicePage extends StatelessWidget {
                 : 'Send warning distance to glasses',
           ),
         ),
-        if (wifi != null) HotspotForm(controller: c, enabled: d.connected),
+        if (wifi != null)
+          ExpansionTile(
+            title: const Text('Advanced hotspot setup'),
+            children: [HotspotForm(controller: c, enabled: d.connected)],
+          ),
         TextButton(
           onPressed: () => openCompanionPage(
             context,
@@ -135,46 +181,35 @@ class DeviceInformationPage extends StatelessWidget {
     controller: controller,
     children: [
       const SectionTitle('Integration status'),
-      const DemoNotice(),
+      if (controller.deviceRepository.isMock) const DemoNotice(),
       const AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DeviceStatusLine(
-              'Device identity / firmware',
-              'Not connected to real hardware',
+              'Developer view',
+              'Fast-SCNN segmentation on the phone',
+            ),
+            DeviceStatusLine('Wi-Fi', 'Glasses camera stream'),
+            DeviceStatusLine(
+              'Bluetooth',
+              'VL53L1X distance and warning threshold',
             ),
             DeviceStatusLine(
-              'Phone pipeline',
-              'Live guidance integration pending; image testing available',
-            ),
-            DeviceStatusLine(
-              'Standalone pipeline',
-              'FOMO + custom CNN experiments pending',
-            ),
-            DeviceStatusLine(
-              'ToF distance sensor',
-              'Hardware integration pending; sensor model to confirm',
-            ),
-            DeviceStatusLine(
-              'Settings transport',
-              'In-memory mock acknowledgment only',
+              'Standalone mode',
+              'Distance alerts on the glasses',
             ),
           ],
         ),
       ),
       const Text(
-        'ToF remains part of the glasses design for measured distance and obstacle warnings. Camera predictions do not replace distance readings. Both future perception pipelines will publish shared PathClearEvents.',
-      ),
-      const Text(
-        'Photo and phone-camera model tests are in Settings. ESP32 camera testing remains in the separate experimental launch.',
+        'Live tests use the glasses speaker for proximity warnings. Photo and phone-camera tests are in Settings.',
       ),
     ],
   );
 }
 
-/// The glasses join the phone's hotspot for the camera stream. Android does not
-/// expose hotspot settings to apps, so the user types them once here.
+/// Optional provisioning for firmware configured to join a phone hotspot.
 class HotspotForm extends StatefulWidget {
   const HotspotForm({
     super.key,
@@ -212,7 +247,11 @@ class _HotspotFormState extends State<HotspotForm> {
         children: [
           const SectionTitle('Glasses Wi-Fi'),
           const Text(
-            'Turn on your phone hotspot on the 2.4 GHz band, then send its name and password to the glasses over Bluetooth. They are saved on the glasses.',
+            'For the default setup, join PathClear-Glasses in Android Wi-Fi settings. Stay connected even if Android reports no internet. Then open Developer view.',
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Only use this form if your glasses are configured to join a phone hotspot. Turn on your 2.4 GHz hotspot and send its details over Bluetooth.',
           ),
           TextField(
             controller: ssid,
@@ -238,110 +277,4 @@ class _HotspotFormState extends State<HotspotForm> {
       ),
     );
   }
-}
-
-/// Live camera view with the ToF distance drawn on top. Shown only while the
-/// glasses are reachable over both Bluetooth and Wi-Fi.
-class GlassesPreview extends StatefulWidget {
-  const GlassesPreview({super.key, required this.ip, required this.distanceMm});
-  final String ip;
-  final ValueListenable<int?> distanceMm;
-  @override
-  State<GlassesPreview> createState() => _GlassesPreviewState();
-}
-
-class _GlassesPreviewState extends State<GlassesPreview> {
-  late Stream<Uint8List> frames = mjpegFrames('http://${widget.ip}:81/stream');
-
-  @override
-  void didUpdateWidget(GlassesPreview old) {
-    super.didUpdateWidget(old);
-    if (old.ip != widget.ip) _restart();
-  }
-
-  void _restart() =>
-      setState(() => frames = mjpegFrames('http://${widget.ip}:81/stream'));
-
-  static String distanceText(int? mm) =>
-      mm == null ? 'Distance: no reading' : 'Distance: $mm mm';
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle('Live preview'),
-        AspectRatio(
-          aspectRatio: 4 / 3,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: ColoredBox(
-              color: Colors.black,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  StreamBuilder<Uint8List>(
-                    stream: frames,
-                    builder: (context, snap) {
-                      if (snap.hasError) {
-                        return Center(
-                          child: Text(
-                            'Video unavailable: ${snap.error}',
-                            style: const TextStyle(color: Colors.white),
-                            textAlign: TextAlign.center,
-                          ),
-                        );
-                      }
-                      if (!snap.hasData) {
-                        return const Center(
-                          child: CircularProgressIndicator(
-                            semanticsLabel: 'Waiting for video',
-                          ),
-                        );
-                      }
-                      return Image.memory(
-                        snap.data!,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        semanticLabel: 'Live camera view from the glasses',
-                      );
-                    },
-                  ),
-                  Positioned(
-                    left: 8,
-                    bottom: 8,
-                    child: ValueListenableBuilder<int?>(
-                      valueListenable: widget.distanceMm,
-                      builder: (context, mm, _) => DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            distanceText(mm),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        TextButton(onPressed: _restart, child: const Text('Restart video')),
-      ],
-    ),
-  );
 }

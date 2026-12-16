@@ -35,7 +35,9 @@ class CompanionSettingsPage extends StatelessWidget {
                 title: 'Speech',
                 icon: Icons.volume_up_outlined,
                 value: s.voiceEnabled
-                    ? 'On · ${s.phoneSpeaker ? 'Phone speaker' : 'Glasses audio'}'
+                    ? c.live != null
+                          ? 'On · Glasses clips'
+                          : 'On · ${s.phoneSpeaker ? 'Phone speaker' : 'Glasses audio'}'
                     : 'Off',
                 onTap: () => openCompanionPage(
                   context,
@@ -87,7 +89,7 @@ class CompanionSettingsPage extends StatelessWidget {
           ),
         ),
         const Text(
-          'Runs locally on Android. No glasses needed.',
+          'Photo and phone-camera tests run locally on Android. No glasses needed.',
           style: TextStyle(fontSize: 14),
         ),
         const ExpansionTile(
@@ -97,7 +99,7 @@ class CompanionSettingsPage extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: 16),
               child: Text(
-                'Device status and guidance are simulated. Photo and phone-camera tests run the existing model. Live glasses guidance and ToF integration are still in development.',
+                'Open Developer view on the Device tab for glasses video, distance and segmentation. Live alerts require a connected pair and an explicit start. Offline tests never send alerts.',
               ),
             ),
           ],
@@ -120,15 +122,21 @@ class CompanionSpeechPage extends StatelessWidget {
           child: Column(
             children: [
               PreferenceSwitch(
-                label: 'Speak demo guidance',
+                label: c.live != null
+                    ? 'Enable glasses voice clips'
+                    : 'Speak demo guidance',
                 value: s.voiceEnabled,
                 onChanged: c.busy
                     ? null
                     : (v) => c.saveSettings(s.copyWith(voiceEnabled: v)),
               ),
               PreferenceSwitch(
-                label: 'Use phone speaker for demo speech',
-                description: 'Off uses connected glasses audio.',
+                label: c.live != null
+                    ? 'Use phone speaker for speech tests'
+                    : 'Use phone speaker for demo speech',
+                description: c.live != null
+                    ? 'Live alerts use recorded clips on the glasses. Speech speed and TalkBack preferences apply to phone speech.'
+                    : 'Off uses connected glasses audio.',
                 value: s.phoneSpeaker,
                 onChanged: c.busy
                     ? null

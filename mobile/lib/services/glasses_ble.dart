@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../model/companion_settings.dart';
 import '../model/device_state.dart';
+import '../model/pathclear_event.dart';
 import 'companion_device.dart';
 
 // Mirror of firmware/config.h. Change both together and bump FW_VERSION.
@@ -24,9 +25,48 @@ Map<String, String> parseGlassesStatus(String text) => {
 
 /// ToF characteristic: uint16 little endian, millimetres; 0xFFFF means no valid reading.
 int? tofMillimetres(List<int> v) {
-  if (v.length < 2) return null;
+  if (v.length != 2 || v.any((byte) => byte < 0 || byte > 255)) return null;
   final mm = v[0] | v[1] << 8;
-  return mm == 0xffff ? null : mm;
+  return mm > 0 && mm <= 4000 ? mm : null;
+}
+
+enum RangeStatus { missing, invalid, stale, valid }
+
+typedef RangeSample = ({RangeStatus status, int? mm});
+
+/// Expire at the BLE boundary, even when the view is closed. The firmware
+/// sends at 10 Hz, including repeated values for stationary targets.
+class DistanceMonitor extends ValueNotifier<RangeSample> {
+  DistanceMonitor() : super((status: RangeStatus.missing, mm: null));
+  Timer? _expiry;
+
+  void receive(List<int> bytes) {
+    _expiry?.cancel();
+    final mm = tofMillimetres(bytes);
+    value = (
+      status: mm == null ? RangeStatus.invalid : RangeStatus.valid,
+      mm: mm,
+    );
+    _expiry = Timer(const Duration(seconds: 1), () {
+      value = (status: RangeStatus.stale, mm: null);
+    });
+  }
+
+  void clear() {
+    _expiry?.cancel();
+    value = (status: RangeStatus.missing, mm: null);
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    super.dispose();
+  }
+}
+
+int? reportedThreshold(Map<String, String> status) {
+  final mm = int.tryParse(status['thr'] ?? '');
+  return mm != null && mm >= 300 && mm <= 3500 ? mm : null;
 }
 
 PathClearDeviceState glassesState(Map<String, String> s) {
@@ -64,28 +104,56 @@ Uint8List hotspotPayload(String ssid, String password) {
   return Uint8List.fromList([...s, 10, ...p]);
 }
 
+/// Clip ID (firmware/clips/NNN.wav, README section 7) for an event; null when no clip says it.
+int? glassesPhrase(PathClearEvent e) => switch ((e.type, e.direction)) {
+  (PathClearEventType.obstacle, EventDirection.center) => 3,
+  (PathClearEventType.person, EventDirection.center) => 5,
+  (PathClearEventType.vehicle, EventDirection.center) => 6,
+  (PathClearEventType.stairs, EventDirection.center) => 7,
+  (PathClearEventType.crosswalk, EventDirection.center) => 8,
+  (PathClearEventType.obstacle, EventDirection.left) => 10,
+  (PathClearEventType.obstacle, EventDirection.right) => 11,
+  (PathClearEventType.pathDirection, EventDirection.left) => 12,
+  (PathClearEventType.pathDirection, EventDirection.right) => 13,
+  _ => null,
+};
+
+abstract interface class GlassesPhrases {
+  /// Plays clip [id] on the glasses speaker; false when it was not sent.
+  bool playPhrase(int id);
+}
+
 abstract interface class GlassesWifiSetup {
   Future<void> sendHotspot(String ssid, String password);
   String? get glassesIp;
 
-  /// Latest ToF reading in millimetres; null when out of range or disconnected.
-  ValueListenable<int?> get distanceMm;
+  ValueListenable<RangeSample> get distance;
+  int? get thresholdMm;
 
   /// Why the glasses cannot be reached, when the user can fix it; null while simply searching.
   String? get linkProblem;
 }
 
+/// Only the live session receives this capability. Demo and offline pages
+/// have no access to heartbeat or phrase writes through their preview.
+abstract interface class AlertLink implements GlassesWifiSetup {
+  Stream<int?> get packets;
+  String? get firmware;
+  Future<bool> transmit(int id);
+}
+
 /// Real glasses over BLE. Wi-Fi carries only the camera stream, at the IP the
 /// Status characteristic reports.
-class BleDeviceRepository
-    implements PathClearDeviceRepository, GlassesWifiSetup {
-  /// [phonePipeline] false: the phone sends no alerts yet, so no heartbeat is
-  /// sent and the glasses keep their own distance alerts (standalone mode).
-  BleDeviceRepository({required this.phonePipeline}) {
+class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
+  BleDeviceRepository() {
     unawaited(_run());
   }
 
-  final bool phonePipeline;
+  final _packets = StreamController<int?>.broadcast(sync: true);
+  @override
+  Stream<int?> get packets => _packets.stream;
+  @override
+  String? get firmware => _status['fw'];
 
   final _states = StreamController<PathClearDeviceState>.broadcast();
   PathClearDeviceState _state = const PathClearDeviceState();
@@ -93,13 +161,18 @@ class BleDeviceRepository
   ProcessingMode _preference = ProcessingMode.automatic;
   BluetoothDevice? _device;
   BluetoothCharacteristic? _phrase, _threshold, _statusChar, _hotspot;
-  Timer? _heartbeat;
+  Timer? _statusExpiry;
+  BluetoothDevice? _paired;
+  Completer<void>? _retry;
+  bool _writing = false;
   bool _disposed = false;
   Completer<void>? _lost;
   @override
   String? linkProblem;
   @override
-  final ValueNotifier<int?> distanceMm = ValueNotifier(null);
+  final DistanceMonitor distance = DistanceMonitor();
+  @override
+  int? get thresholdMm => reportedThreshold(_status);
 
   @override
   bool get isMock => false;
@@ -118,7 +191,14 @@ class BleDeviceRepository
   }
 
   void _receiveStatus(List<int> value) {
+    if (_disposed) return;
+    _statusExpiry?.cancel();
+    // Firmware publishes every five seconds even when nothing changes.
+    _statusExpiry = Timer(const Duration(seconds: 12), () {
+      if (_lost case final lost? when !lost.isCompleted) lost.complete();
+    });
     _status = parseGlassesStatus(utf8.decode(value, allowMalformed: true));
+    if (_status['tof'] != 'ok') distance.clear();
     _emit(glassesState(_status));
   }
 
@@ -138,14 +218,21 @@ class BleDeviceRepository
             'Bluetooth search failed. Allow the Nearby devices permission for PathClear, and on Android 11 or older turn on Location. Then tap Reconnect glasses.';
         retry = const Duration(seconds: 15); // avoid re-prompting every 2 s
       }
-      _stopHeartbeat();
+      _statusExpiry?.cancel();
+      if (_lost case final lost? when !lost.isCompleted) lost.complete();
       _lost = null;
-      unawaited(_device?.disconnect().catchError((Object _) {}));
+      final previous = _device;
+      _device = null;
       _phrase = _threshold = _statusChar = _hotspot = null;
       _status = const {};
-      distanceMm.value = null;
+      if (!_disposed) distance.clear();
       _emit(const PathClearDeviceState());
-      if (!_disposed) await Future<void>.delayed(retry);
+      await previous?.disconnect().catchError((Object _) {});
+      if (!_disposed) {
+        final retryNow = _retry = Completer<void>();
+        await retryNow.future.timeout(retry, onTimeout: () {});
+        _retry = null;
+      }
     }
   }
 
@@ -165,9 +252,11 @@ class BleDeviceRepository
           .first;
       linkProblem = null;
     }
-    // shortcut: takes the first PathClear in range each time; remember remoteId once two pairs share a room.
+    if (_disposed) return;
+    // Never transfer an active trial to another pair during reconnection.
     final found = FlutterBluePlus.onScanResults
         .expand((r) => r)
+        .where((r) => _paired == null || r.device.remoteId == _paired!.remoteId)
         .first
         .timeout(const Duration(seconds: 10));
     unawaited(
@@ -183,6 +272,10 @@ class BleDeviceRepository
     _device = device;
     // FlutterBluePlus License: nonprofit covers personal, research and educational use.
     await device.connect(license: License.nonprofit);
+    if (_disposed) {
+      await device.disconnect();
+      return;
+    }
     // Listen only after connecting: the stream starts with the current state.
     final lost = _lost = Completer<void>();
     device.cancelWhenDisconnected(
@@ -206,47 +299,67 @@ class BleDeviceRepository
     if (status == null || _phrase == null) {
       throw StateError('Not PathClear firmware');
     }
+    _paired = device;
     device.cancelWhenDisconnected(
-      status.onValueReceived.listen(_receiveStatus),
+      status.onValueReceived.listen((bytes) {
+        if (!lost.isCompleted) _receiveStatus(bytes);
+      }),
     );
     await status.setNotifyValue(true);
     await status.read();
     if (chars[_tofUuid] case final tof?) {
       device.cancelWhenDisconnected(
-        tof.onValueReceived.listen((v) => distanceMm.value = tofMillimetres(v)),
+        tof.onValueReceived.listen((v) {
+          if (!_disposed && !lost.isCompleted && _status['tof'] == 'ok') {
+            distance.receive(v);
+            // ValueNotifier coalesces equal values. Fusion needs every packet.
+            _packets.add(distance.value.mm);
+          }
+        }),
       );
       await tof.setNotifyValue(true);
     }
-    _applyPreference();
   }
 
-  void _applyPreference() {
-    _stopHeartbeat();
-    // Standalone preference: no heartbeat, so the glasses fall back to standalone within about 3 s.
-    if (!phonePipeline ||
-        _phrase == null ||
-        _preference == ProcessingMode.standalone) {
-      return;
+  @override
+  Future<bool> transmit(int id) async {
+    final phrase = _phrase;
+    final lost = _lost;
+    if (_disposed ||
+        _writing ||
+        phrase == null ||
+        lost == null ||
+        lost.isCompleted ||
+        _preference == ProcessingMode.standalone ||
+        !_state.connected ||
+        glassesIp == null ||
+        !_state.cameraReady ||
+        !_state.tofReady ||
+        !const {0, 3, 5, 6}.contains(id) ||
+        (id != 0 && _state.currentMode != PerceptionMode.full)) {
+      return false;
     }
-    _heartbeat = Timer.periodic(heartbeatPeriod, (_) {
-      _phrase?.write([0], withoutResponse: true).catchError((Object _) {});
-    });
-  }
-
-  void _stopHeartbeat() {
-    _heartbeat?.cancel();
-    _heartbeat = null;
+    _writing = true;
+    try {
+      await phrase.write([id]).timeout(const Duration(seconds: 1));
+      return !lost.isCompleted && !_disposed;
+    } catch (_) {
+      if (!lost.isCompleted) lost.complete();
+      return false;
+    } finally {
+      _writing = false;
+    }
   }
 
   @override
   Future<void> requestMode(ProcessingMode mode) async {
     _preference = mode;
-    _applyPreference();
   }
 
   @override
   Future<void> reconnect() async {
     final device = _device;
+    if (_retry case final retry? when !retry.isCompleted) retry.complete();
     // Dropping the link makes _run scan and connect again.
     if (device != null && device.isConnected) await device.disconnect();
   }
@@ -286,12 +399,14 @@ class BleDeviceRepository
   @override
   void dispose() {
     _disposed = true;
-    _stopHeartbeat();
+    _statusExpiry?.cancel();
+    if (_retry case final retry? when !retry.isCompleted) retry.complete();
+    unawaited(_packets.close());
     unawaited(FlutterBluePlus.stopScan().catchError((Object _) {}));
     unawaited(_device?.disconnect().catchError((Object _) {}));
     if (_lost?.isCompleted == false) _lost!.complete();
     unawaited(_states.close());
-    distanceMm.dispose();
+    distance.dispose();
   }
 }
 

@@ -18,7 +18,12 @@ class GuidancePreferencesPage extends StatelessWidget {
       controller: c,
       children: [
         const SectionTitle('Guidance', subtitle: 'Choose how much you hear.'),
-        const DemoNotice(),
+        if (c.isMock)
+          const DemoNotice()
+        else
+          const Text(
+            'Live alerts require obstacle alerts. Person and vehicle labels use a recent center mask. The glasses play fixed clips without distance or route instructions.',
+          ),
         PreferenceChoices<GuidanceProfile>(
           title: 'Guidance profile',
           value: s.profile,
@@ -140,7 +145,7 @@ class GuidancePreferencesPage extends StatelessWidget {
               onChanged: (value) => custom(s.copyWith(warningDistance: value)),
             ),
             const Text(
-              'Warning preferences are demonstration rules. Real distances and timing need hardware calibration and user testing.',
+              'Send your warning distance from Device to apply it on the glasses. Use a stationary target to check the result.',
             ),
           ],
         ),

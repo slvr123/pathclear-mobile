@@ -9,6 +9,7 @@ import '../services/companion_audio.dart';
 import '../services/companion_device.dart';
 import '../services/companion_store.dart';
 import '../services/glasses_ble.dart';
+import '../services/glasses_guidance.dart';
 import '../services/guidance_engine.dart';
 import '../services/perception_service.dart';
 
@@ -54,20 +55,24 @@ class CompanionController extends ChangeNotifier {
     return expected == _device.currentMode ? expected : null;
   }
 
-  bool get ready => storageReady && effectiveMode != null;
+  GlassesGuidance? get live =>
+      perception is GlassesGuidance ? perception as GlassesGuidance : null;
+  bool get ready => storageReady && (live?.canStart ?? (effectiveMode != null));
   bool get settingsPending =>
       _syncedPayload != jsonEncode(settings.devicePayload);
-  String get readiness => !_device.connected
-      ? 'Glasses disconnected'
-      : !_device.cameraReady
-      ? 'Camera unavailable'
-      : !_device.tofReady
-      ? 'Distance sensor unavailable'
-      : effectiveMode == null
-      ? 'Selected processing unavailable'
-      : guidanceRunning
-      ? 'Demo guidance active'
-      : 'Ready for a demo';
+  String get readiness =>
+      live?.readiness ??
+      (!_device.connected
+          ? 'Glasses disconnected'
+          : !_device.cameraReady
+          ? 'Camera unavailable'
+          : !_device.tofReady
+          ? 'Distance sensor unavailable'
+          : effectiveMode == null
+          ? 'Selected processing unavailable'
+          : guidanceRunning
+          ? 'Demo guidance active'
+          : 'Ready for a demo');
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -75,6 +80,8 @@ class CompanionController extends ChangeNotifier {
 
   Future<void> load() async {
     if (storageReady || _disposed) return;
+    live?.removeListener(_notify);
+    live?.addListener(_notify);
     loading = true;
     error = null;
     _notify();
@@ -115,6 +122,11 @@ class CompanionController extends ChangeNotifier {
     final wasConnected = _device.connected;
     final previousMode = effectiveMode;
     _device = state;
+    live?.update(state, settings);
+    if (live != null && previousMode != effectiveMode) {
+      lastGuidance = null;
+      lastGuidanceAt = null;
+    }
     if (!state.connected) {
       _syncedPayload = null;
       _lastSync = null;
@@ -122,7 +134,10 @@ class CompanionController extends ChangeNotifier {
     // Status announcements go through `notice`, a polite live region on every tab (docs/app/companion-foundation.md).
     final mode = effectiveMode;
     final level = state.batteryLevel;
-    final modeLost = guidanceRunning && (mode == null || mode != _sessionMode);
+    final modeLost =
+        live == null &&
+        guidanceRunning &&
+        (mode == null || mode != _sessionMode);
     final low = level != null && level <= lowBatteryPercent;
     final batteryDropped = low && !_batteryLow;
     if (level != null) _batteryLow = low;
@@ -154,6 +169,13 @@ class CompanionController extends ChangeNotifier {
       if (_disposed) return false;
       final modeChanged = value.mode != settings.mode;
       settings = value;
+      live?.update(_device, settings);
+      if (live != null &&
+          guidanceRunning &&
+          !modeChanged &&
+          (!settings.voiceEnabled || !settings.obstacleAlerts)) {
+        await stopGuidance();
+      }
       _lastAcceptedAt = null;
       if (!settings.voiceEnabled || modeChanged) await _stopAudio();
       if (modeChanged) {
@@ -173,7 +195,7 @@ class CompanionController extends ChangeNotifier {
 
   Future<void> startGuidance() async {
     if (busy || guidanceRunning || !ready || _disposed) return;
-    final mode = effectiveMode!;
+    final mode = live == null ? effectiveMode! : PerceptionMode.full;
     final token = ++_sessionToken;
     _sessionOperations++;
     guidanceRunning = true;
@@ -187,11 +209,15 @@ class CompanionController extends ChangeNotifier {
       if (_disposed || token != _sessionToken) {
         await perception.stop();
       } else {
-        notice = 'Demo guidance started.';
+        notice = live == null
+            ? 'Demo guidance started.'
+            : 'Live test started. Keep PathClear open.';
       }
     } catch (_) {
       guidanceRunning = false;
-      error = 'Could not start demo guidance. Try again.';
+      error = live == null
+          ? 'Could not start demo guidance. Try again.'
+          : 'Could not start live alerts. Check Device.';
       await stopGuidance();
     } finally {
       _sessionOperations--;
@@ -203,7 +229,11 @@ class CompanionController extends ChangeNotifier {
     if (_disposed) return;
     _sessionOperations++;
     _sessionToken++;
-    if (guidanceRunning) notice = 'Demo guidance stopped.';
+    if (guidanceRunning) {
+      notice = live == null
+          ? 'Demo guidance stopped.'
+          : 'Phone alerts stopped. Check the glasses mode on Device.';
+    }
     guidanceRunning = false;
     _sessionMode = null;
     _notify();
@@ -219,6 +249,15 @@ class CompanionController extends ChangeNotifier {
   }
 
   void _receiveEvent(PathClearEvent event) {
+    // Real events report a completed write. Never route them through demo audio.
+    if (live != null) {
+      if (!_disposed && guidanceRunning) {
+        lastGuidance = live!.lastClip;
+        lastGuidanceAt = event.timestamp;
+        _notify();
+      }
+      return;
+    }
     if (_disposed ||
         !guidanceRunning ||
         !ready ||
@@ -246,9 +285,17 @@ class CompanionController extends ChangeNotifier {
     lastGuidance = message;
     lastGuidanceAt = event.timestamp;
     _notify();
-    if (settings.voiceEnabled) {
-      unawaited(_speak('Demo. $message', automatic: true));
+    if (!settings.voiceEnabled ||
+        !deviceRepository.isMock && perception.isMock) {
+      return;
     }
+    // The glasses clip replaces phone speech, so the alert is not heard twice.
+    final id = glassesPhrase(event);
+    if (deviceRepository case final GlassesPhrases glasses
+        when id != null && glasses.playPhrase(id)) {
+      return;
+    }
+    unawaited(_speak('Demo. $message', automatic: true));
   }
 
   Future<void> _speak(String text, {bool automatic = false}) async {
@@ -390,6 +437,7 @@ class CompanionController extends ChangeNotifier {
     unawaited(_deviceSubscription?.cancel());
     unawaited(_eventSubscription?.cancel());
     unawaited(_stopAudio());
+    live?.removeListener(_notify);
     perception.dispose();
     deviceRepository.dispose();
     super.dispose();
