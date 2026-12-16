@@ -126,6 +126,7 @@ abstract interface class GlassesPhrases {
 abstract interface class GlassesWifiSetup {
   Future<void> sendHotspot(String ssid, String password);
   String? get glassesIp;
+  bool get needsGlassesWifi;
 
   ValueListenable<RangeSample> get distance;
   int? get thresholdMm;
@@ -184,6 +185,8 @@ class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
   String? get glassesIp => _status['wifi'] == 'up' && _status['ip'] != '0.0.0.0'
       ? _status['ip']
       : null;
+  @override
+  bool get needsGlassesWifi => _status['ssid'] == 'PathClear-Glasses';
 
   void _emit(PathClearDeviceState state) {
     _state = state;
@@ -358,10 +361,25 @@ class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
 
   @override
   Future<void> reconnect() async {
+    if (_state.connected) return;
+
+    final adapter = await FlutterBluePlus.adapterState
+        .firstWhere((s) => s != BluetoothAdapterState.unknown)
+        .timeout(const Duration(seconds: 5));
+    if (adapter != BluetoothAdapterState.on) {
+      if (defaultTargetPlatform != TargetPlatform.android) {
+        throw StateError('Turn on Bluetooth, then tap Connect glasses again.');
+      }
+      await FlutterBluePlus.turnOn(timeout: 30);
+    }
+
     final device = _device;
     if (_retry case final retry? when !retry.isCompleted) retry.complete();
-    // Dropping the link makes _run scan and connect again.
     if (device != null && device.isConnected) await device.disconnect();
+
+    await _states.stream
+        .firstWhere((state) => state.connected)
+        .timeout(const Duration(seconds: 45));
   }
 
   @override

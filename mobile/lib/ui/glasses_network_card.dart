@@ -12,6 +12,10 @@ class _NetworkRequest extends ValueNotifier<String> {
   static const _channel = MethodChannel('pathclear/glasses_wifi');
 
   Future<void> change(String? password) async {
+    if (password != null &&
+        const {'requesting', 'connected', 'reconnecting'}.contains(value)) {
+      return;
+    }
     try {
       await _channel.invokeMethod<void>(
         password == null ? 'leave' : 'join',
@@ -27,6 +31,12 @@ class _NetworkRequest extends ValueNotifier<String> {
 
 class GlassesNetworkCard extends StatefulWidget {
   const GlassesNetworkCard({super.key});
+
+  /// Requests Android to join the prototype's default glasses hotspot.
+  /// Android still asks the user to approve the nearby Wi-Fi connection.
+  static Future<void> connectDefault() =>
+      _GlassesNetworkCardState.request.change('pathclear123');
+
   @override
   State<GlassesNetworkCard> createState() => _GlassesNetworkCardState();
 }
@@ -70,7 +80,7 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
                 'failed' =>
                   'Could not join. Check the password or join manually in Android Wi-Fi settings.',
                 _ =>
-                  'Already joined in Android? Skip this step. For automatic reconnection on Android 10 or later, enter the glasses Wi-Fi password and approve the request.',
+                  'For automatic reconnection on Android 10 or later, enter the glasses Wi-Fi password and approve the request.',
               }),
             ),
             const SizedBox(height: 12),
@@ -81,7 +91,7 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: 'Glasses Wi-Fi password',
+                  labelText: 'Glasses Wi-Fi password (default: pathclear123)',
                   errorText: invalid ? 'Enter 8 to 63 characters.' : null,
                 ),
               ),

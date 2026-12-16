@@ -30,6 +30,18 @@ class CompanionDevicePage extends StatelessWidget {
       );
     }
 
+    Future<void> connectPathClear() async {
+      await c.reconnect();
+      if (!context.mounted ||
+          c.error != null ||
+          c.deviceRepository.isMock ||
+          wifi?.needsGlassesWifi != true ||
+          wifi?.glassesIp != null) {
+        return;
+      }
+      await GlassesNetworkCard.connectDefault();
+    }
+
     return CompanionBody(
       controller: c,
       children: [
@@ -110,9 +122,17 @@ class CompanionDevicePage extends StatelessWidget {
         ),
         if (c.live != null) const GlassesNetworkCard(),
         FilledButton(
-          onPressed: c.busy ? null : c.reconnect,
-          child: Text('Reconnect $label'),
+          onPressed: c.busy ? null : connectPathClear,
+          child: Text(
+            c.deviceRepository.isMock
+                ? 'Reconnect $label'
+                : 'Connect PathClear',
+          ),
         ),
+        if (!c.deviceRepository.isMock)
+          const Text(
+            'Turns on Bluetooth if needed, connects to the glasses, and asks Android to join PathClear Wi-Fi when required.',
+          ),
         OutlinedButton(
           onPressed: c.busy || !d.connected ? null : c.testDevice,
           child: Text('Test $label'),
