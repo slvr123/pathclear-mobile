@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../controllers/companion_controller.dart';
+import 'companion_device_page.dart';
 import 'components.dart';
 import 'companion_components.dart';
 import 'image_model_test_page.dart';
@@ -83,11 +84,23 @@ class CompanionSettingsPage extends StatelessWidget {
                     ? null
                     : () => openTest(context, const PhoneCameraTestPage()),
               ),
+              const Divider(height: 1),
+              CompanionRow(
+                title: 'Test with glasses camera',
+                value: 'Live video and ToF distance',
+                icon: Icons.videocam_outlined,
+                onTap: () => openCompanionPage(
+                  context,
+                  c,
+                  'Glasses camera',
+                  () => GlassesCameraTestPage(controller: c),
+                ),
+              ),
             ],
           ),
         ),
         const Text(
-          'Runs locally on Android. No glasses needed.',
+          'Photo and phone-camera tests run locally on Android. No glasses needed.',
           style: TextStyle(fontSize: 14),
         ),
         const ExpansionTile(
@@ -168,6 +181,28 @@ class CompanionSpeechPage extends StatelessWidget {
         const Text(
           'Requires an Android offline English voice. Check media volume before testing.',
         ),
+      ],
+    );
+  }
+}
+
+/// The glasses' MJPEG stream drawn in the app, not in a browser.
+class GlassesCameraTestPage extends StatelessWidget {
+  const GlassesCameraTestPage({super.key, required this.controller});
+  final CompanionController controller;
+  @override
+  Widget build(BuildContext context) {
+    final wifi = controller.wifiSetup;
+    final ip = wifi?.glassesIp;
+    return CompanionBody(
+      controller: controller,
+      children: [
+        if (wifi != null && controller.device.connected && ip != null)
+          GlassesPreview(ip: ip, distanceMm: wifi.distanceMm)
+        else
+          const Text(
+            'Connect the glasses on the Device tab and join their Wi-Fi to see live video here.',
+          ),
       ],
     );
   }

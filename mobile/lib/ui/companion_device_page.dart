@@ -65,8 +65,6 @@ class CompanionDevicePage extends StatelessWidget {
             ],
           ),
         ),
-        if (wifi != null && d.connected && wifi.glassesIp != null)
-          GlassesPreview(ip: wifi.glassesIp!, distanceMm: wifi.distanceMm),
         FilledButton(
           onPressed: c.busy ? null : c.reconnect,
           child: Text('Reconnect $label'),
