@@ -75,10 +75,10 @@ Do them one at a time. Add the next part only after the current one passes.
 | # | Test | How | Pass |
 |---|---|---|---|
 | 1 | Board alone | Upload, type `s` | Status line prints |
-| 2 | Audio | Wire the amplifier and speaker. Type `p3` | You hear beeps (no clips uploaded yet) |
+| 2 | Audio | Wire the amplifier and speaker. Type `p3` | You hear "Obstacle ahead" (beeps mean the clip is missing or unreadable) |
 | 3 | Distance sensor | Wire the VL53L1X. Reset. Hold a hand 50 cm in front | Serial prints `[alert] obstacle at ... mm` and the speaker sounds once |
 | 4 | Wi-Fi + camera | Phone hotspot on. On the phone browser open `http://<ip>:81/stream` | Live video |
-| 5 | Voice clips | On a PC joined to the same hotspot run `upload_clips.bat <ip>` from this folder. Type `p3` | You hear "Obstacle ahead" |
+| 5 | Voice clips | Open `http://<ip>/clips` | 13 clips listed (installed from the firmware on first boot) |
 | 6 | BLE | Install **nRF Connect** on the phone. Connect to **PathClear**. Enable notifications on characteristic `...0002` | Distance values update about 10 times per second |
 | 7 | Phone mode | With BLE connected and the hotspot on | Speaker says "Phone connected mode" |
 | 8 | Phrase ID | In nRF Connect write byte `05` to characteristic `...0003` | You hear "Person ahead" |
@@ -105,7 +105,7 @@ The app writes phrase ID `0` every 500 ms as a heartbeat, and `PHONE_HEARTBEAT_R
 
 ## 7. Phrase IDs and clips
 
-Clips live in flash as `/clips/NNN.wav`: WAV, 16-bit PCM, mono, 16000 Hz. A missing clip plays beeps instead.
+Clips live in flash as `/clips/NNN.wav`: WAV, 16-bit PCM, mono, 16000 Hz. The 13 clips in `clips/` are built into the firmware (`clips.h`) and copied to flash on boot when missing, so a fresh flash speaks right away. A clip uploaded over Wi-Fi replaces the built-in one until flash is erased. A missing or unreadable clip plays beeps instead. After changing a file in `clips/`, run `python make_clips_h.py` (for newly flashed glasses) and upload it with `upload_clips.bat <ip>` (glasses that already have the old clip keep it across reflashes).
 
 The 13 clips in `clips/` are **computer-voice placeholders** so the prototype can speak today. IDs 1–4 are used by the firmware. IDs 5–13 are a proposed starting list only; the team decides the real phrase list and records the final clips.
 

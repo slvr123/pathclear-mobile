@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pathclear/model/device_state.dart';
+import 'package:pathclear/model/pathclear_event.dart';
 import 'package:pathclear/services/glasses_ble.dart';
 
 void main() {
@@ -52,5 +53,31 @@ void main() {
     expect(tofMillimetres([0xdc, 0x05]), 1500);
     expect(tofMillimetres([0xff, 0xff]), isNull);
     expect(tofMillimetres([1]), isNull);
+  });
+
+  test('events map to the clip that says them (firmware README section 7)', () {
+    int? id(PathClearEventType t, EventDirection d) => glassesPhrase(
+      PathClearEvent(
+        type: t,
+        direction: d,
+        source: PerceptionSource.phone,
+        timestamp: DateTime(2026),
+      ),
+    );
+    const c = EventDirection.center,
+        l = EventDirection.left,
+        r = EventDirection.right;
+    expect(id(PathClearEventType.obstacle, c), 3);
+    expect(id(PathClearEventType.person, c), 5);
+    expect(id(PathClearEventType.vehicle, c), 6);
+    expect(id(PathClearEventType.stairs, c), 7);
+    expect(id(PathClearEventType.crosswalk, c), 8);
+    expect(id(PathClearEventType.obstacle, l), 10);
+    expect(id(PathClearEventType.obstacle, r), 11);
+    expect(id(PathClearEventType.pathDirection, l), 12);
+    expect(id(PathClearEventType.pathDirection, r), 13);
+    expect(id(PathClearEventType.vehicle, r), null);
+    expect(id(PathClearEventType.obstacle, EventDirection.unknown), null);
+    expect(id(PathClearEventType.systemStatus, c), null);
   });
 }
