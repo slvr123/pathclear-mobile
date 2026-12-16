@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../controllers/companion_controller.dart';
-import 'companion_device_page.dart';
 import 'components.dart';
 import 'companion_components.dart';
 import 'image_model_test_page.dart';
@@ -36,7 +35,9 @@ class CompanionSettingsPage extends StatelessWidget {
                 title: 'Speech',
                 icon: Icons.volume_up_outlined,
                 value: s.voiceEnabled
-                    ? 'On · ${s.phoneSpeaker ? 'Phone speaker' : 'Glasses audio'}'
+                    ? c.live != null
+                          ? 'On · Glasses clips'
+                          : 'On · ${s.phoneSpeaker ? 'Phone speaker' : 'Glasses audio'}'
                     : 'Off',
                 onTap: () => openCompanionPage(
                   context,
@@ -84,18 +85,6 @@ class CompanionSettingsPage extends StatelessWidget {
                     ? null
                     : () => openTest(context, const PhoneCameraTestPage()),
               ),
-              const Divider(height: 1),
-              CompanionRow(
-                title: 'Test with glasses camera',
-                value: 'Live video and ToF distance',
-                icon: Icons.videocam_outlined,
-                onTap: () => openCompanionPage(
-                  context,
-                  c,
-                  'Glasses camera',
-                  () => GlassesCameraTestPage(controller: c),
-                ),
-              ),
             ],
           ),
         ),
@@ -110,7 +99,7 @@ class CompanionSettingsPage extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: 16),
               child: Text(
-                'Device status and guidance are simulated. Photo and phone-camera tests run the existing model. Live glasses guidance and ToF integration are still in development.',
+                'Open Developer view on the Device tab for glasses video, distance and segmentation. Live alerts require a connected pair and an explicit start. Offline tests never send alerts.',
               ),
             ),
           ],
@@ -133,15 +122,21 @@ class CompanionSpeechPage extends StatelessWidget {
           child: Column(
             children: [
               PreferenceSwitch(
-                label: 'Speak demo guidance',
+                label: c.live != null
+                    ? 'Enable glasses voice clips'
+                    : 'Speak demo guidance',
                 value: s.voiceEnabled,
                 onChanged: c.busy
                     ? null
                     : (v) => c.saveSettings(s.copyWith(voiceEnabled: v)),
               ),
               PreferenceSwitch(
-                label: 'Use phone speaker for demo speech',
-                description: 'Off uses connected glasses audio.',
+                label: c.live != null
+                    ? 'Use phone speaker for speech tests'
+                    : 'Use phone speaker for demo speech',
+                description: c.live != null
+                    ? 'Live alerts use recorded clips on the glasses. Speech speed and TalkBack preferences apply to phone speech.'
+                    : 'Off uses connected glasses audio.',
                 value: s.phoneSpeaker,
                 onChanged: c.busy
                     ? null
@@ -181,28 +176,6 @@ class CompanionSpeechPage extends StatelessWidget {
         const Text(
           'Requires an Android offline English voice. Check media volume before testing.',
         ),
-      ],
-    );
-  }
-}
-
-/// The glasses' MJPEG stream drawn in the app, not in a browser.
-class GlassesCameraTestPage extends StatelessWidget {
-  const GlassesCameraTestPage({super.key, required this.controller});
-  final CompanionController controller;
-  @override
-  Widget build(BuildContext context) {
-    final wifi = controller.wifiSetup;
-    final ip = wifi?.glassesIp;
-    return CompanionBody(
-      controller: controller,
-      children: [
-        if (wifi != null && controller.device.connected && ip != null)
-          GlassesPreview(ip: ip, distanceMm: wifi.distanceMm)
-        else
-          const Text(
-            'Connect the glasses on the Device tab and join their Wi-Fi to see live video here.',
-          ),
       ],
     );
   }

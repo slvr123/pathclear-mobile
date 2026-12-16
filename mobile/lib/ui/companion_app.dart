@@ -9,6 +9,10 @@ import 'companion_settings_page.dart';
 import 'guidance_preferences_page.dart';
 import 'theme.dart';
 
+const _title = bool.fromEnvironment('PATHCLEAR_TRIAL')
+    ? 'PathClear Test'
+    : 'PathClear';
+
 class PathClearCompanionApp extends StatelessWidget {
   const PathClearCompanionApp({super.key, required this.controller});
   final CompanionController controller;
@@ -16,7 +20,7 @@ class PathClearCompanionApp extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) => MaterialApp(
-      title: 'PathClear',
+      title: _title,
       debugShowCheckedModeBanner: false,
       theme: companionTheme(),
       darkTheme: companionTheme(dark: true),
@@ -69,17 +73,19 @@ class CompanionWelcome extends StatelessWidget {
             controller: controller,
             children: [
               const SizedBox(height: 24),
-              const SectionTitle(
-                'PathClear',
-                subtitle: 'Your glasses, your way.',
-              ),
+              const SectionTitle(_title, subtitle: 'Your glasses, your way.'),
               const Text(
                 'Choose how your glasses work and what you want to hear.',
               ),
-              const DemoNotice(),
-              const Text(
-                'Explore the demo or test the model with your phone. Live walking guidance is not available yet.',
-              ),
+              if (controller.isMock) const DemoNotice(),
+              if (controller.live != null)
+                const Text(
+                  'Stationary test only. Close the other PathClear app first. Connect Bluetooth and camera Wi-Fi on Device, then start live alerts from Home. Offline testing works without glasses.',
+                )
+              else
+                const Text(
+                  'Explore the demo or test the model with your phone. Live walking guidance is not available yet.',
+                ),
               FilledButton(
                 onPressed: controller.busy
                     ? null
@@ -165,7 +171,9 @@ class _CompanionShellState extends State<CompanionShell>
               ),
             ),
             const SizedBox(width: 10),
-            const Text('PathClear'),
+            const Flexible(
+              child: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
       ),

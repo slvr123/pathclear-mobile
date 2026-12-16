@@ -36,10 +36,12 @@ class ProcessingModePage extends StatelessWidget {
             children: [
               DeviceStatusLine(
                 'Current processing',
-                c.effectiveMode?.label ?? 'Unavailable',
+                c.device.currentMode?.label ?? 'Unavailable',
               ),
               Text(
-                c.effectiveMode == null
+                c.live != null
+                    ? 'Automatic and Full request phone processing during a live test. The glasses revert to standalone if the link fails. Changing mode stops the test.'
+                    : c.effectiveMode == null
                     ? 'The selected mode cannot run with the current demo device state.'
                     : 'Changing modes pauses a running demo. Start again from Home.',
               ),
@@ -47,7 +49,7 @@ class ProcessingModePage extends StatelessWidget {
           ),
         ),
         const Text(
-          'Standalone glasses will eventually work without phone processing. A disconnected phone cannot confirm their live status.',
+          'Standalone mode uses distance warnings on the glasses. A disconnected phone cannot confirm their live status.',
         ),
       ],
     );

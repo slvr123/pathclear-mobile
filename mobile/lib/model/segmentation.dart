@@ -36,10 +36,17 @@ class Analysis {
     required this.mask,
     required this.counts,
     required this.inferenceMs,
+    this.blended,
+    this.width = modelWidth,
+    this.height = modelHeight,
     this.agreement,
   });
   final Uint8List image;
   final Uint8List overlay;
+
+  /// Precomposed in the worker so image decoding cannot mix two frames.
+  final Uint8List? blended;
+  final int width, height;
   final Uint8List mask;
   final List<int> counts;
   final int inferenceMs;
@@ -87,6 +94,40 @@ Float32List prepareRgb(
   return output;
 }
 
+/// The active rectangle is shared by preprocessing and all output layers.
+class FrameFit {
+  const FrameFit(this.width, this.height);
+  final int width, height;
+  int get left => (modelWidth - width) ~/ 2;
+  int get top => (modelHeight - height) ~/ 2;
+  int index(int x, int y) => (y + top) * modelWidth + left + x;
+}
+
+({Float32List input, FrameFit fit}) prepareFrame(img.Image source, int turns) {
+  final upright = turns == 0
+      ? source
+      : img.copyRotate(source, angle: 90 * turns);
+  final scale = math.min(
+    modelWidth / upright.width,
+    modelHeight / upright.height,
+  );
+  final fit = FrameFit(
+    math.max(1, (upright.width * scale).round()),
+    math.max(1, (upright.height * scale).round()),
+  );
+  final rgb = prepareRgb(upright, width: fit.width, height: fit.height);
+  if (fit.width == modelWidth && fit.height == modelHeight) {
+    return (input: rgb, fit: fit);
+  }
+  final padded = Float32List(modelWidth * modelHeight * 3);
+  final row = fit.width * 3;
+  for (var y = 0; y < fit.height; y++) {
+    final start = fit.index(0, y) * 3;
+    padded.setRange(start, start + row, rgb, y * row);
+  }
+  return (input: padded, fit: fit);
+}
+
 ({Uint8List mask, List<int> counts}) decodeLogits(
   Float32List logits, {
   int pixels = modelWidth * modelHeight,
@@ -123,47 +164,52 @@ Analysis renderAnalysis(
   Float32List logits,
   int elapsed, {
   Uint8List? expectedMask,
+  FrameFit? frame,
 }) {
   final decoded = decodeLogits(logits);
-  final rgb = Uint8List(modelWidth * modelHeight * 3);
-  final overlay = Uint8List(modelWidth * modelHeight * 4);
+  final area = frame ?? const FrameFit(modelWidth, modelHeight);
+  final pixels = area.width * area.height;
+  final rgb = Uint8List(pixels * 3);
+  final overlay = Uint8List(pixels * 3);
+  final blended = frame == null ? null : Uint8List(pixels * 3);
+  final mask = Uint8List(pixels);
+  final counts = List.filled(classNames.length, 0);
   var matching = 0;
-  for (var i = 0; i < decoded.mask.length; i++) {
+  for (var i = 0; i < pixels; i++) {
+    final p = area.index(i % area.width, i ~/ area.width);
+    final label = mask[i] = decoded.mask[p];
+    counts[label]++;
+    final color = classColors[label];
     for (var channel = 0; channel < 3; channel++) {
-      rgb[i * 3 + channel] = (input[i * 3 + channel] * 255).round().clamp(
-        0,
-        255,
-      );
+      final j = i * 3 + channel;
+      rgb[j] = (input[p * 3 + channel] * 255).round().clamp(0, 255);
+      overlay[j] = (color >> (16 - channel * 8)) & 255;
+      if (blended != null) {
+        blended[j] = (rgb[j] * 55 + overlay[j] * 45) ~/ 100;
+      }
     }
-    final color = classColors[decoded.mask[i]];
-    overlay[i * 4] = (color >> 16) & 255;
-    overlay[i * 4 + 1] = (color >> 8) & 255;
-    overlay[i * 4 + 2] = color & 255;
-    overlay[i * 4 + 3] = 255;
-    if (expectedMask != null && decoded.mask[i] == expectedMask[i]) {
+    if (expectedMask != null && mask[i] == expectedMask[i]) {
       matching++;
     }
   }
+  Uint8List png(Uint8List data) => img.encodePng(
+    img.Image.fromBytes(
+      width: area.width,
+      height: area.height,
+      bytes: data.buffer,
+      numChannels: 3,
+    ),
+    level: 1,
+  );
   return Analysis(
-    image: img.encodePng(
-      img.Image.fromBytes(
-        width: modelWidth,
-        height: modelHeight,
-        bytes: rgb.buffer,
-        numChannels: 3,
-      ),
-    ),
-    overlay: img.encodePng(
-      img.Image.fromBytes(
-        width: modelWidth,
-        height: modelHeight,
-        bytes: overlay.buffer,
-        numChannels: 4,
-      ),
-    ),
-    mask: decoded.mask,
-    counts: decoded.counts,
+    image: png(rgb),
+    overlay: png(overlay),
+    blended: blended == null ? null : png(blended),
+    width: area.width,
+    height: area.height,
+    mask: mask,
+    counts: counts,
     inferenceMs: elapsed,
-    agreement: expectedMask == null ? null : matching / decoded.mask.length,
+    agreement: expectedMask == null ? null : matching / pixels,
   );
 }

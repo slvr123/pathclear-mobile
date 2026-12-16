@@ -7,6 +7,16 @@ import 'package:http/testing.dart';
 import 'package:pathclear/services/esp32_camera.dart';
 
 void main() {
+  test('live stream times out even before HTTP headers arrive', () async {
+    final client = SlowConnection();
+    final feed = mjpegFrames(
+      'http://192.168.4.1',
+      createClient: () => client,
+      stallTimeout: const Duration(milliseconds: 20),
+    );
+    await expectLater(feed.first, throwsStateError);
+    expect(client.closed, isTrue);
+  });
   final jpeg = [255, 216, 1, 2, 3, 255, 217];
   final wire = [
     ...ascii.encode(
@@ -98,6 +108,15 @@ void main() {
       expect(frames, [jpeg, second]);
     },
   );
+}
+
+class SlowConnection extends http.BaseClient {
+  bool closed = false;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      Completer<http.StreamedResponse>().future;
+  @override
+  void close() => closed = true;
 }
 
 class TrackingClient extends http.BaseClient {

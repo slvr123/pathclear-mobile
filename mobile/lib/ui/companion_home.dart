@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../controllers/companion_controller.dart';
 import 'components.dart';
+import 'live_controls.dart';
 import 'companion_components.dart';
 import 'glasses_illustration.dart';
 import 'processing_mode_page.dart';
@@ -22,52 +23,56 @@ class CompanionHome extends StatelessWidget {
       controller: c,
       children: [
         _DeviceHero(controller: c),
-        FilledButton(
-          onPressed: c.busy
-              ? null
-              : c.guidanceRunning
-              ? c.stopGuidance
-              : c.ready
-              ? c.startGuidance
-              : null,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  c.guidanceRunning
-                      ? 'Pause demo guidance'
-                      : 'Start demo guidance',
-                ),
-              ),
-              const SizedBox(width: 12),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.onPrimary.withValues(alpha: .13),
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(7),
-                  child: Icon(
+        if (c.live != null)
+          LiveControls(controller: c)
+        else ...[
+          FilledButton(
+            onPressed: c.busy
+                ? null
+                : c.guidanceRunning
+                ? c.stopGuidance
+                : c.ready
+                ? c.startGuidance
+                : null,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
                     c.guidanceRunning
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    size: 20,
+                        ? 'Pause demo guidance'
+                        : 'Start demo guidance',
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        Semantics(
-          container: true,
-          child: Center(
-            child: Text(
-              c.readiness,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 12),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.onPrimary.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(7),
+                    child: Icon(
+                      c.guidanceRunning
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
+          Semantics(
+            container: true,
+            child: Center(
+              child: Text(
+                c.readiness,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
         AppCard(
           child: Column(
             children: [
@@ -102,7 +107,7 @@ class CompanionHome extends StatelessWidget {
             ],
           ),
         ),
-        if (c.lastGuidance != null)
+        if (c.live == null && c.lastGuidance != null)
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
