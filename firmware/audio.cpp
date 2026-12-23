@@ -2,6 +2,7 @@
 // Clip format: WAV, 16-bit PCM, mono (stereo is mixed down), 16000 Hz recommended.
 #include "config.h"
 #include "modules.h"
+#include "clips.h"
 #include <LittleFS.h>
 #include "ESP_I2S.h"
 
@@ -122,6 +123,15 @@ static void audioTask(void *) {
 bool audioBegin() {
   if (!LittleFS.begin(true)) Serial.println("[audio] LittleFS mount failed");
   LittleFS.mkdir("/clips");
+  // Install the built-in clips that are not in flash yet; clips uploaded over Wi-Fi are kept.
+  for (const EmbeddedClip &c : EMBEDDED_CLIPS) {
+    char path[24];
+    snprintf(path, sizeof(path), "/clips/%03u.wav", c.id);
+    if (LittleFS.exists(path)) continue;
+    File f = LittleFS.open(path, "w");
+    if (!f || f.write(c.data, c.len) != c.len) { Serial.printf("[audio] could not install %s\n", path); if (f) { f.close(); LittleFS.remove(path); } continue; }
+    f.close();
+  }
   i2s.setPins(PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DIN);
   if (!i2s.begin(I2S_MODE_STD, AUDIO_DEFAULT_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_BOTH)) {
     Serial.println("[audio] I2S start failed");
