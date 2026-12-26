@@ -33,6 +33,9 @@ class AndroidCompanionAudio implements CompanionAudio {
       await platform.setPhoneTestOutput(settings.phoneSpeaker);
     }
     if (token != _generation) return;
+    if (platform case final AndroidDevicePlatform device) {
+      device.speechLanguage = settings.filipino ? 'fil' : 'en';
+    }
     await speech.speak(text, rate: settings.speechRate);
   }
 

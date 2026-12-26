@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../controllers/app_controller.dart';
-import '../model/segmentation.dart';
 import '../model/voice_command.dart';
+import '../model/segmentation.dart';
 import '../services/esp32_camera.dart';
 import 'components.dart';
+import 'mask_preview.dart';
 import 'theme.dart';
 
 class CameraPage extends StatefulWidget {
@@ -16,10 +17,12 @@ class CameraPage extends StatefulWidget {
     required this.controller,
     this.createRemote,
     this.phoneOnly = false,
+    this.onResult,
   });
   final AppController controller;
   final Esp32Camera Function()? createRemote;
   final bool phoneOnly;
+  final ValueChanged<Analysis>? onResult;
   @override
   State<CameraPage> createState() => CameraPageState();
 }
@@ -164,7 +167,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool get connected =>
       camera?.value.isInitialized == true ||
       (remote != null && remoteFrame != null);
-  Future<void> capture(int token) async {
+  Future<void> capture(int token, {bool revealResult = true}) async {
     if (capturing || widget.controller.busy || !connected) {
       return;
     }
@@ -187,15 +190,19 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         bytes,
         input == 'ESP32' ? 'ESP32 camera' : 'Phone camera',
       );
-      if (widget.controller.analyzedAt == previous &&
-          mounted &&
-          token == generation) {
+      if (!mounted || token != generation) return;
+      if (widget.controller.analyzedAt == previous) {
         stop();
         unawaited(
           widget.controller.feedback(
             'Analysis stopped. ${widget.controller.error ?? 'No result available.'}',
           ),
         );
+      } else {
+        widget.onResult?.call(widget.controller.analysis!);
+        if (!widget.phoneOnly || !revealResult) return;
+        final scroll = PrimaryScrollController.maybeOf(context);
+        if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
       }
     } catch (error) {
       if (mounted && token == generation) {
@@ -221,8 +228,10 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     }
     final token = generation;
     setState(() => running = true);
+    var firstFrame = true;
     while (mounted && running && token == generation) {
-      await capture(token);
+      await capture(token, revealResult: firstFrame);
+      firstFrame = false;
       if (!mounted || !running || token != generation) {
         break;
       }
@@ -316,14 +325,74 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         ? null
         : DateTime.now().difference(c.analyzedAt!).inSeconds;
     final disabled = connecting || capturing || c.busy || running || picking;
+    final stopButton = TextButton.icon(
+      onPressed: stop,
+      icon: const Icon(Icons.stop_circle_outlined),
+      label: const Text('Stop and disconnect'),
+    );
+    final result = c.analysis == null
+        ? null
+        : AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Latest result · ${c.source}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 19,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${age ?? 0}s ago · ${c.analysis!.inferenceMs} ms inference${(age ?? 0) > 5 ? ' · Older frame' : ''}',
+                ),
+                const SizedBox(height: 12),
+                MaskPreview.overlay(result: c.analysis!, opacity: opacity),
+                if (widget.phoneOnly && connected) stopButton,
+                const SizedBox(height: 8),
+                const Text(
+                  'Overlay on the analyzed frame. This is not a live view.',
+                ),
+                Slider(
+                  value: opacity,
+                  label: '${(opacity * 100).round()}% overlay',
+                  semanticFormatterCallback: (value) =>
+                      '${(value * 100).round()} percent overlay',
+                  onChanged: (value) => setState(() => opacity = value),
+                ),
+                const Text('Percentages show image area, not confidence.'),
+                if (!widget.phoneOnly)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => c.speak(c.analysis!.spokenSummary),
+                        icon: const Icon(Icons.volume_up_outlined),
+                        label: const Text('Speak result'),
+                      ),
+                      TextButton(
+                        onPressed: c.stopSpeech,
+                        child: const Text('Stop speech'),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          );
     return PageBody(
       children: [
-        SectionTitle(
-          widget.phoneOnly ? 'Try your surroundings' : 'Photo & camera testing',
-          subtitle: widget.phoneOnly
-              ? 'Camera testing stops when you leave this screen.'
-              : 'Diagnostic input. This screen stops capture when closed or backgrounded.',
-        ),
+        if (widget.phoneOnly && result != null)
+          result
+        else
+          SectionTitle(
+            widget.phoneOnly
+                ? 'Try your surroundings'
+                : 'Photo & camera testing',
+            subtitle: widget.phoneOnly
+                ? 'Camera testing stops when you leave this screen.'
+                : 'Diagnostic input. This screen stops capture when closed or backgrounded.',
+          ),
         if (widget.phoneOnly && c.error != null)
           Semantics(liveRegion: true, child: Text(c.error!)),
         if (kIsWeb)
@@ -440,11 +509,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-                TextButton.icon(
-                  onPressed: stop,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: const Text('Stop and disconnect'),
-                ),
+                if (!widget.phoneOnly || result == null) stopButton,
               ],
               if (running)
                 const Text(
@@ -461,95 +526,7 @@ class CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         ),
         if (c.busy)
           const LinearProgressIndicator(semanticsLabel: 'Analyzing image'),
-        if (c.analysis != null)
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Latest result · ${c.source}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 19,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${age ?? 0}s ago · ${c.analysis!.inferenceMs} ms inference${(age ?? 0) > 5 ? ' · Older frame' : ''}',
-                ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: AspectRatio(
-                    aspectRatio: 2,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.memory(
-                          c.analysis!.image,
-                          fit: BoxFit.fill,
-                          gaplessPlayback: true,
-                        ),
-                        Opacity(
-                          opacity: opacity,
-                          child: Image.memory(
-                            c.analysis!.overlay,
-                            fit: BoxFit.fill,
-                            gaplessPlayback: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Overlay on the analyzed frame. This is not a live view.',
-                ),
-                Slider(
-                  value: opacity,
-                  label: '${(opacity * 100).round()}% overlay',
-                  semanticFormatterCallback: (value) =>
-                      '${(value * 100).round()} percent overlay',
-                  onChanged: (value) => setState(() => opacity = value),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final id in c.analysis!.leadingClasses.where(
-                      (id) => c.analysis!.counts[id] > 0,
-                    ))
-                      Chip(
-                        avatar: CircleAvatar(
-                          backgroundColor: Color(classColors[id]),
-                          radius: 7,
-                        ),
-                        label: Text(
-                          '${classNames[id]} ${(c.analysis!.counts[id] * 100 / c.analysis!.mask.length).toStringAsFixed(1)}%',
-                        ),
-                      ),
-                  ],
-                ),
-                const Text('Percentages show image area, not confidence.'),
-                if (!widget.phoneOnly)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => c.speak(c.analysis!.spokenSummary),
-                        icon: const Icon(Icons.volume_up_outlined),
-                        label: const Text('Speak result'),
-                      ),
-                      TextButton(
-                        onPressed: c.stopSpeech,
-                        child: const Text('Stop speech'),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+        if (!widget.phoneOnly && result != null) result,
         const Text(
           'Distance unavailable · Stairs, crosswalks and uneven pavement are not detected yet.',
           style: TextStyle(color: Color(0xff5d665e), height: 1.5),

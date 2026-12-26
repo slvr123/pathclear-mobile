@@ -5,10 +5,17 @@ import 'package:image_picker/image_picker.dart';
 import '../model/segmentation.dart';
 import '../services/engine.dart';
 import 'components.dart';
+import 'mask_preview.dart';
 
 /// A diagnostic session owns its interpreter and never feeds walking guidance.
 class ImageModelTestPage extends StatefulWidget {
-  const ImageModelTestPage({super.key, this.engineFactory, this.pickImage});
+  const ImageModelTestPage({
+    super.key,
+    this.engineFactory,
+    this.pickImage,
+    this.onResult,
+  });
+  final ValueChanged<Analysis>? onResult;
   final SegmentationEngine Function()? engineFactory;
   final Future<XFile?> Function()? pickImage;
 
@@ -57,6 +64,9 @@ class _ImageModelTestPageState extends State<ImageModelTestPage> {
       if (!mounted) return;
       final result = await engine.analyze(bytes);
       if (!mounted) return;
+      widget.onResult?.call(result);
+      final scroll = PrimaryScrollController.maybeOf(context);
+      if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
       setState(() {
         _result = result;
         _source = sample ? 'Bundled sample' : 'Selected photo';
@@ -87,10 +97,47 @@ class _ImageModelTestPageState extends State<ImageModelTestPage> {
     body: SafeArea(
       child: PageBody(
         children: [
-          const SectionTitle(
-            'Try a scene photo',
-            subtitle: 'Inspect the model\'s predictions on a photo.',
-          ),
+          if (_result case final result?)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Result: $_source',
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Text('${result.inferenceMs} ms model inference'),
+                  const SizedBox(height: 12),
+                  MaskPreview.overlay(result: result, opacity: _opacity),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'The analyzed image is resized to 1024 by 512 pixels. Shapes may look stretched.',
+                  ),
+                  const Text('Prediction overlay'),
+                  Slider(
+                    value: _opacity,
+                    label: '${(_opacity * 100).round()}%',
+                    semanticFormatterCallback: (value) =>
+                        '${(value * 100).round()} percent prediction overlay',
+                    onChanged: (value) => setState(() => _opacity = value),
+                  ),
+                  const Text(
+                    'Percentages show image area, not confidence or accuracy.',
+                  ),
+                ],
+              ),
+            ),
+          if (_result == null)
+            const SectionTitle(
+              'Try a scene photo',
+              subtitle: 'Inspect the model\'s predictions on a photo.',
+            ),
           const Text('Processed on this phone. No uploads or saved history.'),
           if (kIsWeb)
             const Text(
@@ -116,82 +163,6 @@ class _ImageModelTestPageState extends State<ImageModelTestPage> {
             ),
           ],
           if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
-          if (_result case final result?)
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      'Result: $_source',
-                      style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Text('${result.inferenceMs} ms model inference'),
-                  const SizedBox(height: 12),
-                  AspectRatio(
-                    aspectRatio: modelWidth / modelHeight,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.memory(
-                          result.image,
-                          fit: BoxFit.fill,
-                          semanticLabel: 'Image resized for the model',
-                        ),
-                        ExcludeSemantics(
-                          child: Opacity(
-                            opacity: _opacity,
-                            child: Image.memory(
-                              result.overlay,
-                              fit: BoxFit.fill,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Text(
-                    'The analyzed image is resized to 1024 by 512 pixels. Shapes may look stretched.',
-                  ),
-                  const Text('Prediction overlay'),
-                  Slider(
-                    value: _opacity,
-                    label: '${(_opacity * 100).round()}%',
-                    semanticFormatterCallback: (value) =>
-                        '${(value * 100).round()} percent prediction overlay',
-                    onChanged: (value) => setState(() => _opacity = value),
-                  ),
-                  for (final id in result.leadingClasses)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 16,
-                            height: 16,
-                            margin: const EdgeInsets.only(top: 3, right: 8),
-                            color: Color(classColors[id]),
-                          ),
-                          Expanded(
-                            child: Text(
-                              '${classNames[id]}: ${(result.counts[id] * 100 / result.mask.length).toStringAsFixed(1)}% of image',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const Text(
-                    'Percentages show image area, not confidence or accuracy.',
-                  ),
-                ],
-              ),
-            ),
           const ExpansionTile(
             title: Text('Model & limitations'),
             tilePadding: EdgeInsets.zero,

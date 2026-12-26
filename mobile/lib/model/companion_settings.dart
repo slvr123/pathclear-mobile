@@ -62,10 +62,16 @@ class CompanionSettings {
     this.quietWithTalkBack = true,
     this.speechRate = .45,
     this.darkMode = false,
+    this.filipino = false,
+    this.largeControls = false,
+    this.haptics = true,
+    this.saveReports = true,
   });
   final bool onboarded, obstacleAlerts, vehicleAlerts, personAlerts;
   final bool crosswalkGuidance, pathGuidance, distanceAnnouncements;
   final bool voiceEnabled, phoneSpeaker, quietWithTalkBack, darkMode;
+  final bool filipino, largeControls, haptics, saveReports;
+  String tr(String english, String tagalog) => filipino ? tagalog : english;
   final double speechRate;
   final ProcessingMode mode;
   final GuidanceProfile profile;
@@ -101,6 +107,10 @@ class CompanionSettings {
     bool? quietWithTalkBack,
     double? speechRate,
     bool? darkMode,
+    bool? filipino,
+    bool? largeControls,
+    bool? haptics,
+    bool? saveReports,
   }) => CompanionSettings(
     onboarded: onboarded ?? this.onboarded,
     mode: mode ?? this.mode,
@@ -119,6 +129,10 @@ class CompanionSettings {
     quietWithTalkBack: quietWithTalkBack ?? this.quietWithTalkBack,
     speechRate: speechRate ?? this.speechRate,
     darkMode: darkMode ?? this.darkMode,
+    filipino: filipino ?? this.filipino,
+    largeControls: largeControls ?? this.largeControls,
+    haptics: haptics ?? this.haptics,
+    saveReports: saveReports ?? this.saveReports,
   );
 
   CompanionSettings withProfile(GuidanceProfile value) => switch (value) {
@@ -183,6 +197,10 @@ class CompanionSettings {
     ...devicePayload,
     'onboarded': onboarded,
     'darkMode': darkMode,
+    'filipino': filipino,
+    'largeControls': largeControls,
+    'haptics': haptics,
+    'saveReports': saveReports,
     'phoneSpeaker': phoneSpeaker,
     'quietWithTalkBack': quietWithTalkBack,
   };
@@ -229,5 +247,9 @@ class CompanionSettings {
             ? (json['speechRate'] as num).toDouble().clamp(.25, .75)
             : .45,
         darkMode: json['darkMode'] == true,
+        filipino: json['filipino'] == true,
+        largeControls: json['largeControls'] == true,
+        haptics: json['haptics'] != false,
+        saveReports: json['saveReports'] != false,
       );
 }

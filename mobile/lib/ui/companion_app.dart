@@ -8,6 +8,7 @@ import 'companion_home.dart';
 import 'companion_settings_page.dart';
 import 'guidance_preferences_page.dart';
 import 'theme.dart';
+import 'wearer_pages.dart';
 
 const _title = bool.fromEnvironment('PATHCLEAR_TRIAL')
     ? 'PathClear Test'
@@ -22,6 +23,31 @@ class PathClearCompanionApp extends StatelessWidget {
     builder: (context, _) => MaterialApp(
       title: _title,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        if (!controller.settings.largeControls) return child!;
+        final theme = Theme.of(context);
+        const size = Size(64, 72);
+        const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w600);
+        return Theme(
+          data: theme.copyWith(
+            filledButtonTheme: FilledButtonThemeData(
+              style: theme.filledButtonTheme.style!.copyWith(
+                minimumSize: const WidgetStatePropertyAll(size),
+                textStyle: const WidgetStatePropertyAll(style),
+              ),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: theme.outlinedButtonTheme.style!.copyWith(
+                minimumSize: const WidgetStatePropertyAll(size),
+                textStyle: const WidgetStatePropertyAll(style),
+              ),
+            ),
+            listTileTheme: const ListTileThemeData(minTileHeight: 80),
+            navigationBarTheme: theme.navigationBarTheme.copyWith(height: 88),
+          ),
+          child: child!,
+        );
+      },
       theme: companionTheme(),
       darkTheme: companionTheme(dark: true),
       highContrastTheme: companionTheme(highContrast: true),
@@ -54,7 +80,9 @@ class PathClearCompanionApp extends StatelessWidget {
               ),
             )
           : !controller.settings.onboarded
-          ? CompanionWelcome(controller: controller)
+          ? controller.live != null
+                ? WearerWelcome(controller)
+                : CompanionWelcome(controller: controller)
           : CompanionShell(controller: controller),
     ),
   );
@@ -137,21 +165,30 @@ class _CompanionShellState extends State<CompanionShell>
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final page = switch (tab) {
-      0 => CompanionHome(
-        controller: c,
-        openGuidance: () => selectTab(1),
-        openDevice: () => selectTab(2),
-      ),
-      1 => GuidancePreferencesPage(controller: c),
-      2 => CompanionDevicePage(controller: c),
-      _ => CompanionSettingsPage(
-        controller: c,
-        openGuidance: () => selectTab(1),
-      ),
-    };
+    final t = c.settings.tr;
+    final page = c.live != null
+        ? switch (tab) {
+            0 => WearerHome(c, selectTab),
+            1 => WearerGuidance(c),
+            2 => WearerDevice(c),
+            _ => WearerSettings(c),
+          }
+        : switch (tab) {
+            0 => CompanionHome(
+              controller: c,
+              openGuidance: () => selectTab(1),
+              openDevice: () => selectTab(2),
+            ),
+            1 => GuidancePreferencesPage(controller: c),
+            2 => CompanionDevicePage(controller: c),
+            _ => CompanionSettingsPage(
+              controller: c,
+              openGuidance: () => selectTab(1),
+            ),
+          };
     return Scaffold(
       appBar: AppBar(
+        actions: [if (c.live != null && c.guidanceRunning) StopAction(c)],
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -171,8 +208,22 @@ class _CompanionShellState extends State<CompanionShell>
               ),
             ),
             const SizedBox(width: 10),
-            const Flexible(
-              child: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Flexible(
+              child: Semantics(
+                liveRegion: c.guidanceRunning && tab != 0,
+                child: Text(
+                  c.live != null && c.guidanceRunning
+                      ? c.live!.alertsConfirmed
+                            ? t('Alerts on', 'Aktibo')
+                            : t('Waiting', 'Naghihintay')
+                      : _title,
+                  semanticsLabel: c.live != null && c.guidanceRunning
+                      ? c.localizedReadiness
+                      : null,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ],
         ),
@@ -208,25 +259,25 @@ class _CompanionShellState extends State<CompanionShell>
               child: NavigationBar(
                 selectedIndex: tab,
                 onDestinationSelected: selectTab,
-                destinations: const [
+                destinations: [
                   NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: 'Home',
+                    icon: const Icon(Icons.home_outlined),
+                    selectedIcon: const Icon(Icons.home),
+                    label: t('Home', 'Simula'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.tune_outlined),
-                    selectedIcon: Icon(Icons.tune),
-                    label: 'Guidance',
+                    icon: const Icon(Icons.tune_outlined),
+                    selectedIcon: const Icon(Icons.tune),
+                    label: t('Guidance', 'Gabay'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.headset_outlined),
-                    selectedIcon: Icon(Icons.headset),
-                    label: 'Device',
+                    icon: const Icon(Icons.headset_outlined),
+                    selectedIcon: const Icon(Icons.headset),
+                    label: t('Device', 'Gamit'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings),
+                    icon: const Icon(Icons.settings_outlined),
+                    selectedIcon: const Icon(Icons.settings),
                     label: 'Settings',
                   ),
                 ],

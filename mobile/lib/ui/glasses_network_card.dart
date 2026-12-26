@@ -26,7 +26,8 @@ class _NetworkRequest extends ValueNotifier<String> {
 }
 
 class GlassesNetworkCard extends StatefulWidget {
-  const GlassesNetworkCard({super.key});
+  const GlassesNetworkCard({super.key, this.filipino = false});
+  final bool filipino;
   @override
   State<GlassesNetworkCard> createState() => _GlassesNetworkCardState();
 }
@@ -47,6 +48,7 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
     child: ValueListenableBuilder(
       valueListenable: request,
       builder: (context, state, _) {
+        String t(String en, String fil) => widget.filipino ? fil : en;
         final active = const {
           'requesting',
           'connected',
@@ -55,23 +57,42 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SectionTitle('Camera Wi-Fi', subtitle: 'PathClear-Glasses'),
+            SectionTitle(
+              t('Camera Wi-Fi', 'Wi-Fi ng kamera'),
+              subtitle: 'PathClear-Glasses',
+            ),
             const SizedBox(height: 8),
             Semantics(
               liveRegion: true,
-              child: Text(switch (state) {
-                'connected' =>
-                  'Android connected. The app will request this network again if the link drops.',
-                'reconnecting' =>
-                  'Connection lost. Waiting for the glasses network to return.',
-                'requesting' => 'Approve the connection in Android.',
-                'denied' =>
-                  'Permission denied. Join manually using Wi-Fi settings.',
-                'failed' =>
-                  'Could not join. Check the password or join manually in Android Wi-Fi settings.',
-                _ =>
-                  'Already joined in Android? Skip this step. For automatic reconnection on Android 10 or later, enter the glasses Wi-Fi password and approve the request.',
-              }),
+              child: Text(
+                widget.filipino
+                    ? switch (state) {
+                        'connected' =>
+                          'Nakakonekta ang Android. Susubukang kumonekta muli kung maputol ito.',
+                        'reconnecting' =>
+                          'Naputol ang koneksyon. Hinihintay ang network.',
+                        'requesting' => 'Payagan ang koneksyon sa Android.',
+                        'denied' =>
+                          'Hindi pinayagan. Kumonekta sa mga setting ng Wi-Fi.',
+                        'failed' =>
+                          'Suriin ang password o kumonekta sa mga setting ng Wi-Fi.',
+                        _ =>
+                          'Ilagay ang password para sa awtomatikong pagkonekta sa Android 10 pataas.',
+                      }
+                    : switch (state) {
+                        'connected' =>
+                          'Android connected. The app will request this network again if the link drops.',
+                        'reconnecting' =>
+                          'Connection lost. Waiting for the glasses network to return.',
+                        'requesting' => 'Approve the connection in Android.',
+                        'denied' =>
+                          'Permission denied. Join manually using Wi-Fi settings.',
+                        'failed' =>
+                          'Could not join. Check the password or join manually in Android Wi-Fi settings.',
+                        _ =>
+                          'Already joined in Android? Skip this step. For automatic reconnection on Android 10 or later, enter the glasses Wi-Fi password and approve the request.',
+                      },
+              ),
             ),
             const SizedBox(height: 12),
             if (!active)
@@ -81,8 +102,16 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: 'Glasses Wi-Fi password',
-                  errorText: invalid ? 'Enter 8 to 63 characters.' : null,
+                  labelText: t(
+                    'Glasses Wi-Fi password',
+                    'Password ng Wi-Fi ng salamin',
+                  ),
+                  errorText: invalid
+                      ? t(
+                          'Enter 8 to 63 characters.',
+                          'Gumamit ng 8 hanggang 63 karakter.',
+                        )
+                      : null,
                 ),
               ),
             const SizedBox(height: 10),
@@ -98,7 +127,12 @@ class _GlassesNetworkCardState extends State<GlassesNetworkCard> {
                 request.change(active ? null : password);
               },
               child: Text(
-                active ? 'Release Wi-Fi request' : 'Join glasses Wi-Fi',
+                active
+                    ? t(
+                        'Release Wi-Fi request',
+                        'Itigil ang kahilingan sa Wi-Fi',
+                      )
+                    : t('Join glasses Wi-Fi', 'Kumonekta sa Wi-Fi ng salamin'),
               ),
             ),
           ],

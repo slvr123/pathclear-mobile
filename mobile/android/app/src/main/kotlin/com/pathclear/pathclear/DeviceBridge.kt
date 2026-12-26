@@ -12,7 +12,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityManager
 import io.flutter.plugin.common.*
 import java.io.File
-import java.util.Locale
 
 /** Synthesizes locally, then plays through an explicitly selected output. */
 class DeviceBridge(private val context: Context, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
@@ -93,7 +92,7 @@ class DeviceBridge(private val context: Context, messenger: BinaryMessenger) : M
                     pendingSession?.error("session_canceled", "Session start canceled.", null); pendingSession = null
                     context.stopService(Intent(context, SessionService::class.java)); result.success(null)
                 }
-                "speak" -> speak(call.argument<String>("text") ?: "", call.argument<Double>("rate") ?: .45, result)
+                "speak" -> speak(call.argument<String>("text") ?: "", call.argument<Double>("rate") ?: .45, call.argument<String>("language") == "fil", result)
                 "stopSpeech" -> { stopSpeech(); result.success(null) }
                 else -> result.notImplemented()
             }
@@ -114,32 +113,34 @@ class DeviceBridge(private val context: Context, messenger: BinaryMessenger) : M
         else launchSession(result)
     }
     private fun attributes() = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-    private fun speak(text: String, rate: Double, result: MethodChannel.Result) {
+    private fun speak(text: String, rate: Double, filipino: Boolean, result: MethodChannel.Result) {
         stopSpeech()
         if (output() == null) { result.error("audio_disconnected", "Connect Bluetooth audio or enable phone audio testing in Diagnostics.", null); return }
         if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) { result.error("audio_muted", "Media volume is zero. Increase the device media volume and retry.", null); return }
         pending = result
         val token = generation
-        handler.postDelayed({ if (token == generation && pending != null) failSpeech("Speech timed out. Check the Android English voice and audio output.") }, 30_000)
-        if (ttsReady) synthesize(text, rate, token)
+        handler.postDelayed({ if (token == generation && pending != null) failSpeech("Speech timed out. Check the Android offline voice and audio output.") }, 30_000)
+        if (ttsReady) synthesize(text, rate, token, filipino)
         else {
             tts?.shutdown()
             tts = TextToSpeech(context) { status -> handler.post {
                 ttsReady = status == TextToSpeech.SUCCESS
                 if (token == generation) {
-                    if (ttsReady) synthesize(text, rate, token) else failSpeech("Android text-to-speech is unavailable.")
+                    if (ttsReady) synthesize(text, rate, token, filipino) else failSpeech("Android text-to-speech is unavailable.")
                 }
             } }
         }
     }
-    private fun synthesize(text: String, rate: Double, token: Int) {
+    private fun synthesize(text: String, rate: Double, token: Int, filipino: Boolean) {
         if (token != generation) return
         val engine = tts ?: return
-        val language = engine.setLanguage(Locale.US)
-        if (language < 0) { failSpeech("Install an English Android text-to-speech voice, then retry."); return }
-        val localVoice = engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" }
-        if (localVoice == null) { failSpeech("Install an offline English text-to-speech voice, then retry."); return }
-        engine.voice = localVoice
+        val languages = if (filipino) setOf("fil", "tl") else setOf("en")
+        val localVoice = engine.voices?.filter { !it.isNetworkConnectionRequired && it.locale.language in languages }
+            ?.maxByOrNull { if (it.locale.country == (if (filipino) "PH" else "US")) 1 else 0 }
+        if (localVoice == null || engine.setVoice(localVoice) != TextToSpeech.SUCCESS) {
+            failSpeech("Install an offline voice for the selected language and retry.")
+            return
+        }
         engine.setSpeechRate((rate * 2).toFloat().coerceIn(.5f, 1.5f))
         val file = File(context.cacheDir, "pathclear-speech-$token.wav")
         speechFile = file

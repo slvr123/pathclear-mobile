@@ -3,10 +3,11 @@ import '../controllers/companion_controller.dart';
 import '../controllers/live_perception_controller.dart';
 import '../model/segmentation.dart';
 import '../services/glasses_ble.dart';
+import '../services/glasses_guidance.dart';
 import 'companion_components.dart';
 import 'components.dart';
 import 'live_controls.dart';
-import '../services/glasses_guidance.dart';
+import 'mask_preview.dart';
 
 enum _Layer {
   original('Original'),
@@ -23,9 +24,11 @@ class DeveloperView extends StatefulWidget {
     required this.controller,
     required this.offline,
     this.createSession,
+    this.onResult,
   });
   final CompanionController controller;
   final bool offline;
+  final ValueChanged<Analysis>? onResult;
   final LivePerceptionController Function()? createSession;
 
   @override
@@ -36,6 +39,17 @@ class _DeveloperViewState extends State<DeveloperView>
     with WidgetsBindingObserver {
   late final LivePerceptionController session;
   late _Layer layer;
+  DateTime? recorded;
+  void recordResult() {
+    if (session.analyzedFrameAt == null ||
+        recorded == session.analyzedFrameAt ||
+        session.result == null) {
+      return;
+    }
+    recorded = session.analyzedFrameAt;
+    widget.onResult?.call(session.result!);
+  }
+
   String? address;
   late final GlassesGuidance? live;
 
@@ -54,8 +68,10 @@ class _DeveloperViewState extends State<DeveloperView>
         live?.video ??
         widget.createSession?.call() ??
         LivePerceptionController(offline: widget.offline);
+    if (widget.onResult != null) session.addListener(recordResult);
     address = link?.glassesIp;
     if (live != null) {
+      widget.controller.previewLogging(true);
       live!.preview(true);
     } else {
       session.connect(address);
@@ -83,10 +99,12 @@ class _DeveloperViewState extends State<DeveloperView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    session.removeListener(recordResult);
     if (live == null) {
       session.dispose();
     } else {
       live!.preview(false);
+      widget.controller.previewLogging(false);
     }
     super.dispose();
   }
@@ -114,45 +132,55 @@ class _DeveloperViewState extends State<DeveloperView>
           ? 'Stream unavailable'
           : 'Waiting for video';
       final scheme = Theme.of(context).colorScheme;
+      final header = Row(
+        children: [
+          Icon(
+            offline ? Icons.photo_library_outlined : Icons.videocam_outlined,
+            color: scheme.primary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    session.paused ? '$status · Paused' : status,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Text(
+                  session.paused
+                      ? 'Frame frozen. Restart to continue.'
+                      : subtitle,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      final compact = hasSource && MediaQuery.sizeOf(context).height < 610;
+      final preview = ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ColoredBox(
+          color: Colors.black,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 400),
+            child: _preview(result),
+          ),
+        ),
+      );
       return PageBody(
         children: [
-          Row(
-            children: [
-              Icon(
-                offline
-                    ? Icons.photo_library_outlined
-                    : Icons.videocam_outlined,
-                color: scheme.primary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        session.paused ? '$status · Paused' : status,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      session.paused
-                          ? 'Frame frozen. Restart to continue.'
-                          : subtitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          if (!compact) header,
           if (!hasSource)
             const Text(
               'Connect the glasses over Bluetooth and join their Wi-Fi to start live video.',
@@ -185,17 +213,11 @@ class _DeveloperViewState extends State<DeveloperView>
             ),
             if (session.cameraError != null)
               Semantics(liveRegion: true, child: Text(session.cameraError!))
+            else if (result != null && layer != _Layer.original)
+              MaskPreview(result: result, child: preview)
             else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: ColoredBox(
-                  color: Colors.black,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 400),
-                    child: _preview(result),
-                  ),
-                ),
-              ),
+              preview,
+            if (compact) header,
             if (session.modelError != null)
               Semantics(liveRegion: true, child: Text(session.modelError!)),
             Wrap(
@@ -234,7 +256,7 @@ class _DeveloperViewState extends State<DeveloperView>
           ],
           if (live != null)
             LiveControls(controller: widget.controller, inPreview: true),
-          if (result != null) _Legend(result),
+          if (result != null && layer == _Layer.original) MaskLegend(result),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,59 +395,4 @@ class _DeveloperViewState extends State<DeveloperView>
       ),
     ),
   );
-}
-
-class _Legend extends StatelessWidget {
-  const _Legend(this.result);
-  final Analysis result;
-  @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionTitle(
-          'Detected classes',
-          subtitle: 'Share of the analyzed frame',
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 16,
-          runSpacing: 10,
-          children: [
-            for (final id in result.leadingClasses)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Color(classColors[id]),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
-                    ),
-                    child: const SizedBox.square(dimension: 15),
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      '${classNames[id]} ${_percent(id)}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  String _percent(int id) {
-    final percent = result.counts[id] * 100 / result.mask.length;
-    return percent < .1 ? '<0.1%' : '${percent.toStringAsFixed(1)}%';
-  }
 }

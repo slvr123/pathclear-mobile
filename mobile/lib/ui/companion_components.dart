@@ -236,7 +236,9 @@ class CompanionMessage extends StatelessWidget {
           if (text != null) Semantics(liveRegion: true, child: Text(text)),
         TextButton(
           onPressed: controller.dismissMessage,
-          child: const Text('Dismiss message'),
+          child: Text(
+            controller.settings.tr('Dismiss message', 'Isara ang mensahe'),
+          ),
         ),
       ],
     ),
@@ -264,6 +266,26 @@ class CompanionBody extends StatelessWidget {
   );
 }
 
+class StopAction extends StatelessWidget {
+  const StopAction(this.controller, {super.key});
+  final CompanionController controller;
+  @override
+  Widget build(BuildContext context) {
+    final t = controller.settings.tr;
+    return Semantics(
+      label: t('Stop phone alerts', 'Itigil ang mga babala ng telepono'),
+      button: true,
+      excludeSemantics: true,
+      onTap: controller.stopGuidance,
+      child: TextButton.icon(
+        onPressed: controller.stopGuidance,
+        icon: const Icon(Icons.stop_circle_outlined),
+        label: Text(t('Stop', 'Itigil')),
+      ),
+    );
+  }
+}
+
 void openCompanionPage(
   BuildContext context,
   CompanionController controller,
@@ -275,7 +297,13 @@ void openCompanionPage(
       builder: (_) => ListenableBuilder(
         listenable: controller,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: Text(title)),
+          appBar: AppBar(
+            title: Text(title),
+            actions: [
+              if (controller.live != null && controller.guidanceRunning)
+                StopAction(controller),
+            ],
+          ),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(

@@ -49,6 +49,8 @@ class GlassesGuidance extends ChangeNotifier implements PerceptionService {
   String status = 'Live alerts stopped';
   String? lastClip;
   bool get active => _active;
+  bool get alertsConfirmed =>
+      _active && status == 'Phone mode · Live alerts active';
   bool get canStart =>
       _settings.voiceEnabled &&
       _settings.obstacleAlerts &&

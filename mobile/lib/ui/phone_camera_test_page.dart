@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import '../controllers/app_controller.dart';
 import '../model/app_data.dart';
+import '../model/segmentation.dart';
 import '../services/engine.dart';
 import '../services/local_store.dart';
 import '../services/speech_service.dart';
 import 'camera_page.dart';
 
-/// Reuses the existing serialized camera loop without persisting test history.
+/// Only forwards completed frames to the optional session recorder.
 class PhoneCameraTestPage extends StatefulWidget {
-  const PhoneCameraTestPage({super.key, this.controller});
+  const PhoneCameraTestPage({super.key, this.controller, this.onResult});
+  final ValueChanged<Analysis>? onResult;
   final AppController? controller;
   @override
   State<PhoneCameraTestPage> createState() => _PhoneCameraTestPageState();
@@ -41,7 +43,11 @@ class _PhoneCameraTestPageState extends State<PhoneCameraTestPage> {
     body: SafeArea(
       child: ListenableBuilder(
         listenable: controller,
-        builder: (_, _) => CameraPage(controller: controller, phoneOnly: true),
+        builder: (_, _) => CameraPage(
+          controller: controller,
+          phoneOnly: true,
+          onResult: widget.onResult,
+        ),
       ),
     ),
   );

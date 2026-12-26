@@ -12,6 +12,7 @@ import '../services/glasses_ble.dart';
 import '../services/glasses_guidance.dart';
 import '../services/guidance_engine.dart';
 import '../services/perception_service.dart';
+import '../services/session_log.dart';
 
 const lowBatteryPercent = 20;
 
@@ -23,8 +24,150 @@ class CompanionController extends ChangeNotifier {
     required this.syncService,
     required this.audio,
     this.demoControls,
+    this.haptic,
+    SessionLog? sessionLog,
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now;
+  }) : log = sessionLog ?? SessionLog(clock: now),
+       now = now ?? DateTime.now;
+  final SessionLog log;
+  final Future<void> Function(bool strong)? haptic;
+  bool speakerConfirmed = false;
+  bool _previewOpen = false;
+  void previewLogging(bool open) {
+    _previewOpen = open;
+    if (!open && log.current?.source == TestSource.glassesPreview) {
+      log.finish();
+    }
+  }
+
+  DateTime? _loggedFrame;
+  void _recordFrame() {
+    final video = live?.video;
+    if (!settings.saveReports ||
+        video == null ||
+        video.result == null ||
+        video.analyzedFrameAt == null ||
+        video.analyzedFrameAt == _loggedFrame) {
+      return;
+    }
+    if (_previewOpen && !guidanceRunning && log.current == null) {
+      log.begin(TestSource.glassesPreview);
+    }
+    if (log.current?.source != TestSource.glasses &&
+        log.current?.source != TestSource.glassesPreview) {
+      return;
+    }
+    _loggedFrame = video.analyzedFrameAt;
+    log.frame(video.result!);
+  }
+
+  Future<void> _cue({bool strong = false}) async {
+    if (!settings.haptics) return;
+    try {
+      await haptic?.call(strong);
+    } on PlatformException {
+      // Haptics are optional. Status and controls remain available.
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  void recordComparison(int target, int measured) {
+    if (guidanceRunning || !settings.saveReports) return;
+    log.begin(TestSource.distanceCheck);
+    log.current!.record(
+      now(),
+      'range_check',
+      'target_mm=$target measured_mm=$measured difference_mm=${measured - target}',
+    );
+    log.finish();
+  }
+
+  void confirmSpeaker(bool heard) {
+    speakerConfirmed = heard;
+    _notify();
+  }
+
+  void startDiscovery() {
+    final repository = deviceRepository;
+    if (repository is BleDeviceRepository) repository.startDiscovery();
+  }
+
+  Future<void> readAloud(String message, {bool automatic = false}) async {
+    error = null;
+    await _speak(message, automatic: automatic);
+  }
+
+  Future<void> silence() => _stopAudio();
+
+  String get statusSummary {
+    final t = settings.tr;
+    final d = device;
+    if (!d.connected) {
+      return t(
+        'Glasses disconnected. Open setup to reconnect.',
+        'Hindi nakakonekta ang salamin. Buksan ang pag-setup para ikonekta ito.',
+      );
+    }
+    return [
+      t('Glasses connected.', 'Nakakonekta ang salamin.'),
+      d.cameraReady
+          ? t('Camera ready.', 'Handa ang kamera.')
+          : t('Camera unavailable.', 'Hindi magamit ang kamera.'),
+      d.tofReady
+          ? t('Distance sensor ready.', 'Handa ang sensor ng distansya.')
+          : t(
+              'Distance sensor unavailable.',
+              'Hindi magamit ang sensor ng distansya.',
+            ),
+      if (d.batteryLevel != null)
+        t(
+          'Battery ${d.batteryLevel} percent.',
+          'Baterya, ${d.batteryLevel} porsiyento.',
+        ),
+      if (live != null) localizedReadiness,
+    ].join(' ');
+  }
+
+  String get localizedReadiness {
+    if (!settings.filipino) return readiness;
+    return switch (readiness) {
+      'Connect the glasses over Bluetooth.' =>
+        'Ikonekta ang salamin sa Bluetooth.',
+      'Camera unavailable' => 'Hindi magamit ang kamera.',
+      'Distance sensor unavailable' => 'Hindi magamit ang sensor ng distansya.',
+      'Join the glasses Wi-Fi on Device.' => 'Kumonekta sa Wi-Fi ng salamin.',
+      'Waiting for glasses status' => 'Hinihintay ang katayuan ng salamin.',
+      'Enable obstacle alerts in Guidance.' =>
+        'I-on ang babala sa hadlang sa Gabay.',
+      'Enable glasses voice clips to start.' =>
+        'I-on ang boses ng salamin para magsimula.',
+      'Ready for a stationary test' =>
+        'Handa para sa pagsubok habang nakatigil.',
+      'Standalone selected. The glasses control distance alerts.' =>
+        'Ang salamin ang nagbibigay ng babala sa distansya.',
+      'Phone mode · Live alerts active' =>
+        'Aktibo ang mga babala mula sa telepono.',
+      'Bluetooth lost. Searching for the same glasses.' =>
+        'Nawala ang Bluetooth. Hinahanap ang salamin.',
+      'Waiting for a valid distance' => 'Hinihintay ang sukat ng distansya.',
+      'Waiting for phone mode confirmation' =>
+        'Hinihintay ang kumpirmasyon ng salamin.',
+      'Camera disconnected. Retrying.' =>
+        'Nadiskonekta ang kamera. Sinusubukan muli.',
+      'Waiting for fresh video' ||
+      'Waiting for camera Wi-Fi' => 'Hinihintay ang video mula sa salamin.',
+      'Waiting for Fast-SCNN' => 'Hinihintay ang pagsusuri ng larawan.',
+      'Model unavailable. Retrying.' =>
+        'Hindi magamit ang modelo. Sinusubukan muli.',
+      'Waiting for glasses and sensor status' =>
+        'Hinihintay ang salamin at sensor.',
+      'Bluetooth write failed. Waiting for reconnection.' =>
+        'Nabigo ang Bluetooth. Hinihintay ang muling pagkonekta.',
+      _ => readiness,
+    };
+  }
+
   final CompanionStore store;
   final PathClearDeviceRepository deviceRepository;
   final PerceptionService perception;
@@ -82,11 +225,15 @@ class CompanionController extends ChangeNotifier {
     if (storageReady || _disposed) return;
     live?.removeListener(_notify);
     live?.addListener(_notify);
+    live?.video.removeListener(_recordFrame);
+    live?.video.addListener(_recordFrame);
     loading = true;
     error = null;
     _notify();
     try {
       settings = await store.read();
+      await log.load();
+      if (!_disposed && settings.onboarded) startDiscovery();
       if (_disposed) return;
       _deviceSubscription ??= deviceRepository.states.listen(
         _receiveState,
@@ -121,6 +268,11 @@ class CompanionController extends ChangeNotifier {
     _stateRevision++;
     final wasConnected = _device.connected;
     final previousMode = effectiveMode;
+    if (storageReady && wasConnected != state.connected) {
+      log.connection(state.connected);
+      unawaited(_cue(strong: !state.connected));
+    }
+    if (!state.connected) speakerConfirmed = false;
     _device = state;
     live?.update(state, settings);
     if (live != null && previousMode != effectiveMode) {
@@ -143,14 +295,28 @@ class CompanionController extends ChangeNotifier {
     if (level != null) _batteryLow = low;
     final announcement = [
       if (storageReady && wasConnected != state.connected)
-        state.connected ? 'Glasses reconnected.' : 'Glasses disconnected.'
+        state.connected
+            ? settings.tr(
+                'Glasses reconnected.',
+                'Nakakonekta muli ang salamin.',
+              )
+            : settings.tr('Glasses disconnected.', 'Nadiskonekta ang salamin.')
       else if (storageReady && mode != previousMode)
         mode == null
-            ? '$readiness.'
-            : 'Processing mode changed to ${mode.label}.',
+            ? '$localizedReadiness.'
+            : settings.tr(
+                'Processing mode changed to ${mode.label}.',
+                mode == PerceptionMode.full
+                    ? 'Telepono na ang nagpoproseso.'
+                    : 'Salamin na ang nagpoproseso.',
+              ),
       if (modeLost)
         'Demo guidance paused after the device or processing mode changed. Start again when ready.',
-      if (batteryDropped) 'Glasses battery low: $level percent.',
+      if (batteryDropped)
+        settings.tr(
+          'Glasses battery low: $level percent.',
+          'Mahina ang baterya ng salamin. $level porsiyento.',
+        ),
     ].join(' ');
     // Runs to its first await, setting "stopped"; the line below replaces it.
     if (modeLost) unawaited(stopGuidance());
@@ -168,7 +334,10 @@ class CompanionController extends ChangeNotifier {
       await store.write(value);
       if (_disposed) return false;
       final modeChanged = value.mode != settings.mode;
+      final onboarding = !settings.onboarded && value.onboarded;
       settings = value;
+      if (onboarding) startDiscovery();
+      if (!value.saveReports) log.finish();
       live?.update(_device, settings);
       if (live != null &&
           guidanceRunning &&
@@ -199,6 +368,10 @@ class CompanionController extends ChangeNotifier {
     final token = ++_sessionToken;
     _sessionOperations++;
     guidanceRunning = true;
+    _loggedFrame = live?.video.analyzedFrameAt;
+    if (settings.saveReports) {
+      log.begin(live == null ? TestSource.simulation : TestSource.glasses);
+    }
     _sessionMode = mode;
     lastGuidance = null;
     lastGuidanceAt = _lastAcceptedAt = null;
@@ -209,9 +382,13 @@ class CompanionController extends ChangeNotifier {
       if (_disposed || token != _sessionToken) {
         await perception.stop();
       } else {
+        unawaited(_cue());
         notice = live == null
             ? 'Demo guidance started.'
-            : 'Live test started. Keep PathClear open.';
+            : settings.tr(
+                'Live test started. Keep PathClear open.',
+                'Nagsimula ang pagsubok. Panatilihing bukas ang PathClear.',
+              );
       }
     } catch (_) {
       guidanceRunning = false;
@@ -230,9 +407,16 @@ class CompanionController extends ChangeNotifier {
     _sessionOperations++;
     _sessionToken++;
     if (guidanceRunning) {
+      unawaited(_cue(strong: true));
       notice = live == null
           ? 'Demo guidance stopped.'
-          : 'Phone alerts stopped. Check the glasses mode on Device.';
+          : settings.tr(
+              'Phone alerts stopped. Check the glasses mode on Device.',
+              'Huminto ang mga babala ng telepono. Tingnan ang mode ng salamin.',
+            );
+    }
+    if (guidanceRunning || log.current?.source == TestSource.glasses) {
+      log.finish();
     }
     guidanceRunning = false;
     _sessionMode = null;
@@ -252,6 +436,7 @@ class CompanionController extends ChangeNotifier {
     // Real events report a completed write. Never route them through demo audio.
     if (live != null) {
       if (!_disposed && guidanceRunning) {
+        log.alert(event.type.name);
         lastGuidance = live!.lastClip;
         lastGuidanceAt = event.timestamp;
         _notify();
@@ -281,6 +466,7 @@ class CompanionController extends ChangeNotifier {
             Duration(seconds: settings.frequency.gapSeconds)) {
       return;
     }
+    log.alert(event.type.name);
     _lastAcceptedAt = time;
     lastGuidance = message;
     lastGuidanceAt = event.timestamp;
@@ -308,8 +494,10 @@ class CompanionController extends ChangeNotifier {
       if (failure is PlatformException && failure.code == 'speech_canceled') {
         return;
       }
-      error =
-          'Speech unavailable. On Android, check media volume, the offline English voice, and your selected audio output.';
+      error = settings.tr(
+        'Speech unavailable. Check media volume, the offline English voice and audio output.',
+        'Hindi magamit ang boses. Suriin ang lakas ng tunog at kung may naka-install na offline na boses sa Filipino.',
+      );
     } finally {
       if (token == _speechToken) _speaking = false;
       _notify();
@@ -329,7 +517,15 @@ class CompanionController extends ChangeNotifier {
   }
 
   Future<void> testSpeech() => _speak(
-    'PathClear speech check. This is a demo example. Vehicle on your right.',
+    live != null
+        ? settings.tr(
+            'PathClear phone speech check. You can change the voice speed in Settings.',
+            'Pagsubok ng boses ng telepono. Maaari mong baguhin ang bilis sa Settings.',
+          )
+        : settings.tr(
+            'PathClear speech check. This is a demo example. Vehicle on your right.',
+            'Pagsubok ng boses ng PathClear. Halimbawa lamang ito. May sasakyan sa kanan.',
+          ),
   );
   Future<void> _stopAudio() async {
     _speechToken++;
@@ -358,7 +554,10 @@ class CompanionController extends ChangeNotifier {
       _lastSync = time;
       notice = syncService.isMock
           ? 'Demo synchronization complete. Preferences were copied to an in-memory mock, not sent to glasses.'
-          : 'Warning distance saved on the glasses.';
+          : settings.tr(
+              'Warning distance saved on the glasses.',
+              'Nai-save ang distansya sa salamin.',
+            );
     } catch (_) {
       error =
           'Settings were not confirmed by the device. Reconnect and synchronize again.';
@@ -383,9 +582,15 @@ class CompanionController extends ChangeNotifier {
     _lastSync = null;
     return deviceRepository.isMock
         ? 'Demo glasses reconnected. No real connection was attempted.'
-        : 'Reconnecting to the glasses.';
+        : settings.tr(
+            'Reconnecting to the glasses.',
+            'Muling ikinokonekta ang salamin.',
+          );
   });
-  Future<void> testDevice() => _deviceAction(deviceRepository.testDevice);
+  Future<void> testDevice() => _deviceAction(() async {
+    final report = await deviceRepository.testDevice();
+    return settings.filipino ? statusSummary : report;
+  });
 
   GlassesWifiSetup? get wifiSetup => switch (deviceRepository) {
     final GlassesWifiSetup w => w,
@@ -438,6 +643,9 @@ class CompanionController extends ChangeNotifier {
     unawaited(_eventSubscription?.cancel());
     unawaited(_stopAudio());
     live?.removeListener(_notify);
+    live?.video.removeListener(_recordFrame);
+    log.finish();
+    log.dispose();
     perception.dispose();
     deviceRepository.dispose();
     super.dispose();

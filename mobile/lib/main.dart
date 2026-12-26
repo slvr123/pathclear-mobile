@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'controllers/companion_controller.dart';
 import 'services/companion_audio.dart';
 import 'services/companion_device.dart';
@@ -8,6 +10,7 @@ import 'services/glasses_ble.dart';
 import 'services/glasses_guidance.dart';
 import 'services/perception_service.dart';
 import 'ui/companion_app.dart';
+import 'services/session_log.dart';
 import 'services/device_platform.dart';
 
 void main() {
@@ -24,6 +27,10 @@ CompanionController createCompanionController({bool demo = false}) {
     final perception = GlassesGuidance(glasses);
     return CompanionController(
       store: CompanionPreferencesStore(),
+      sessionLog: SessionLog(storage: SharedPreferencesAsync()),
+      haptic: (strong) => strong
+          ? HapticFeedback.mediumImpact()
+          : HapticFeedback.selectionClick(),
       deviceRepository: glasses,
       perception: perception,
       syncService: BleSettingsSyncService(glasses),

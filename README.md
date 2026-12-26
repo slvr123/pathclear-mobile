@@ -7,9 +7,10 @@ This repository holds both halves, the app in `mobile/` and the glasses firmware
 
 I use Flutter to build the setup and customization companion.
 I keep Home, Guidance, Device, and Settings accessible through four labeled tabs.
-Device status, pipeline readiness, battery readings, and guidance examples are explicitly marked as simulated.
-I run the existing bundled Fast-SCNN model in the photo and phone-camera tests under Settings.
-Live companion guidance still uses scripted examples; phone and standalone perception integration remain pending.
+I use the Android app for stationary testing with the glasses.
+The web preview and mock integration tests use simulated devices.
+I keep the wearer controls on the four main tabs and put camera tests, mask previews and simulations in Developer tools.
+The glasses use fixed recordings, while the phone can read setup steps and device status in English or Filipino with a matching offline voice.
 
 I preserve the earlier Flutter camera experiment behind `mobile/lib/experimental_main.dart` and the compiled web prototype in `prototype/`.
 I describe the architecture and future integration work in [the companion implementation report](docs/app/companion-foundation.md).
@@ -65,10 +66,51 @@ In VS Code, pick **PathClear companion Android** or **PathClear companion UI pre
 flutter run -d chrome
 ```
 
-The web build shows the interface and saves preferences in the browser.
-Speech and Bluetooth audio routing work only in the Android app.
+The web build retains the earlier simulated companion and saves preferences in the browser.
+I use the Android build to check the wearer interface, camera tests, speech and glasses connection.
 
-## Demo walkthrough
+## Android walkthrough
+
+1. Choose English or Filipino and select **Set up my glasses**.
+   **Read introduction** plays the instructions on demand.
+   **Go to Home** skips the walkthrough.
+2. In **Device > Guided setup**, check Bluetooth, camera Wi-Fi, sensor status and speaker output.
+   **Read the next steps aloud** enables narration during this walkthrough.
+   The phone speech test checks a separate audio output.
+   Confirm the glasses speaker only after hearing its startup announcement.
+3. In **Guidance**, choose the alert categories, clip spacing and warning distance.
+   Select **Send distance to glasses** to write the threshold and check the reported value.
+4. On **Home**, use **Read status aloud** and follow the primary action.
+   Start live alerts only during a stationary test and keep the app open.
+   Waiting for a connection or sensor reading is different from confirmed phone alerts.
+   **Stop** ends phone alerts from any tab.
+   The glasses can still issue standalone distance alerts.
+5. **Device > Companion view** shows a read-only summary on the same phone.
+   **Distance check** compares a fresh sensor reading against a measured target without changing the sensor calibration.
+6. In **Settings**, choose large controls, vibration feedback, dark appearance and phone speech preferences.
+   Developer tools and technical report fields use English.
+
+### Testing without glasses
+
+Open **Device > Developer tools** or **Settings > Developer tools**.
+Stop a live test before opening an independent test.
+
+- **Offline testing** runs the model on a bundled sample and shows the color key with the mask.
+- **Test model with an image** accepts a local photo or bundled sample.
+- **Test with phone camera** analyzes a single frame or repeats until stopped.
+- **Demonstration** plays explicitly labeled simulation examples through phone speech without sending alerts to the glasses.
+
+I use **Settings > Session history** to review completed tests, save CSV through the Android file picker or delete local history.
+Logging is on by default and can be disabled under **Save test history**.
+I keep the last 20 sessions with up to 200 timestamped entries per session.
+Totals include all processed frames, even when earlier entries have rolled off.
+CSV timestamps use UTC.
+The reports contain no images, audio or Wi-Fi credentials.
+Alert commands count successful writes to the glasses and cannot verify that the wearer heard them.
+The Bluetooth loss counter measures connection drops during a session.
+Deleting local history leaves previously exported files in place.
+
+## Simulated web walkthrough
 
 1. Complete the introduction, then check **Ready for a demo** on Home.
 2. Open **Choose processing mode** and pick **Automatic**, **Full Perception**, or **Standalone Perception**.
@@ -77,19 +119,7 @@ Speech and Bluetooth audio routing work only in the Android app.
 4. In **Device > Demo device scenario**, simulate phone processing availability, disconnection, or a missing sensor.
 5. Select **Synchronize demo settings** and check the simulated acknowledgment.
 6. Back on Home, select **Start demo guidance** to receive scripted examples.
-7. In Settings, enable **Speak demo guidance** or select **Test speech output**.
-8. Open **Settings > Test model with an image** and pick a local photo or the bundled sample to see real model predictions.
-9. Open **Settings > Test with phone camera**, start the camera, and analyze a single frame or repeatedly.
-
-Notes:
-
-- The phone demo pauses when the app leaves the foreground.
-- The phone-camera test stops capturing when backgrounded or closed and keeps no history.
-  It is a model test only: it supplies no ToF readings and no live glasses guidance.
-- Spoken examples are labeled "Demo" so they cannot be mistaken for live observations.
-- The image test uses the epoch-16 model with seven active categories; it does not measure distance or validate scene accuracy.
-- ToF distance sensing lives on the glasses: the firmware targets a VL53L1X, but it has not been flashed, and the app does not read it yet.
-- Hands-free guidance on the glasses remains future integration work.
+7. Use the Android app to hear phone speech and test the glasses.
 
 ## Source map
 
@@ -97,7 +127,9 @@ All paths are under `mobile/`.
 
 | File or folder | Responsibility |
 | --- | --- |
-| `lib/main.dart` | Companion composition with mock services |
+| `lib/main.dart` | Android glasses integration and separate mock services |
+| `lib/ui/wearer_pages.dart`, `lib/ui/accessible_setup.dart` | Android wearer controls, setup and companion checks |
+| `lib/ui/research_tools.dart`, `lib/services/session_log.dart` | Diagnostic sessions, local history and CSV reports |
 | `lib/controllers/companion_controller.dart` | Device state, persistence, mode selection, sessions, and sync |
 | `lib/model/pathclear_event.dart` | Shared perception events |
 | `lib/model/device_state.dart` | Device status and mode availability |

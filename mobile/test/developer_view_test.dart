@@ -36,6 +36,8 @@ class TestGlasses extends MockDeviceRepository implements GlassesWifiSetup {
 }
 
 class PreviewEngine implements FrameEngine {
+  PreviewEngine({this.classCount = 1});
+  final int classCount;
   int? turns;
   @override
   Future<Analysis> analyzeFrame(Uint8List bytes, int quarterTurns) async {
@@ -47,8 +49,8 @@ class PreviewEngine implements FrameEngine {
       image: upright,
       blended: upright,
       overlay: upright,
-      mask: Uint8List(1),
-      counts: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      mask: Uint8List.fromList(List.generate(classCount, (id) => id)),
+      counts: List.generate(classNames.length, (id) => id < classCount ? 1 : 0),
       inferenceMs: 12,
     );
   }
@@ -58,6 +60,67 @@ class PreviewEngine implements FrameEngine {
 }
 
 void main() {
+  testWidgets(
+    'all seven colors fit with the overlay and mask before scrolling',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 780);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final h = CompanionHarness(device: TestGlasses());
+      await h.controller.load();
+      final client = HangingClient();
+      await http.runWithClient(() async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: companionTheme(),
+            home: Scaffold(
+              appBar: AppBar(title: const Text('Developer view')),
+              body: DeveloperView(
+                controller: h.controller,
+                offline: false,
+                createSession: () => LivePerceptionController(
+                  offline: false,
+                  engineFactory: () => PreviewEngine(classCount: 7),
+                ),
+              ),
+            ),
+          ),
+        );
+        client.stream.add(img.encodeJpg(img.Image(width: 12, height: 24)));
+        await t.pumpAndSettle();
+        for (final layer in ['Overlay', 'Mask']) {
+          await t.tap(find.text(layer));
+          await t.pumpAndSettle();
+          for (final size in [const Size(390, 780), const Size(780, 390)]) {
+            t.view.physicalSize = size;
+            await t.pumpAndSettle();
+            final viewport = t.getRect(find.byType(ListView));
+            final frame = t.getRect(find.byType(Image));
+            expect(viewport.contains(frame.center), isTrue);
+            for (final name in classNames.take(7)) {
+              final label = t.getRect(find.text('$name 14.3%'));
+              expect(
+                label.bottom,
+                lessThanOrEqualTo(viewport.bottom),
+                reason: name,
+              );
+              expect(
+                label.right,
+                lessThanOrEqualTo(viewport.right),
+                reason: name,
+              );
+              expect(frame.overlaps(label), isFalse);
+            }
+            expect(find.textContaining('Stairs'), findsNothing);
+          }
+        }
+        await t.pumpWidget(const SizedBox());
+        h.controller.dispose();
+      }, () => client);
+    },
+  );
+
   testWidgets(
     'sideways MJPEG is upright in Original and passed to the model with the same rotation',
     (t) async {

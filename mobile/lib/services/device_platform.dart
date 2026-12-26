@@ -15,6 +15,7 @@ abstract interface class DevicePlatform {
 }
 
 class AndroidDevicePlatform implements DevicePlatform {
+  String speechLanguage = 'en';
   static const _methods = MethodChannel('pathclear/device');
   static const _events = EventChannel('pathclear/device_events');
   @override
@@ -38,8 +39,10 @@ class AndroidDevicePlatform implements DevicePlatform {
   @override
   Future<void> heartbeat() => _methods.invokeMethod('heartbeat');
   @override
-  Future<void> speak(String text, double rate) =>
-      _methods.invokeMethod('speak', {'text': text, 'rate': rate});
+  Future<void> speak(String text, double rate) => _methods.invokeMethod(
+    'speak',
+    {'text': text, 'rate': rate, 'language': speechLanguage},
+  );
   @override
   Future<void> stopSpeech() => _methods.invokeMethod('stopSpeech');
 }

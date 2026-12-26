@@ -145,7 +145,10 @@ abstract interface class AlertLink implements GlassesWifiSetup {
 /// Real glasses over BLE. Wi-Fi carries only the camera stream, at the IP the
 /// Status characteristic reports.
 class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
-  BleDeviceRepository() {
+  bool _started = false;
+  void startDiscovery() {
+    if (_started || _disposed) return;
+    _started = true;
     unawaited(_run());
   }
 
@@ -205,18 +208,22 @@ class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
   // Scan → connect → subscribe → wait for loss → repeat, until disposed.
   Future<void> _run() async {
     while (!_disposed) {
-      var retry = const Duration(seconds: 2);
+      Duration? retry = const Duration(seconds: 2);
       try {
         await _connectOnce();
         linkProblem = null;
         if (_lost case final lost?) await lost.future;
       } on TimeoutException {
         linkProblem = null; // glasses not in range yet: keep searching
-      } catch (_) {
+      } catch (error) {
         // Typically a refused permission or Location off (Android 11 and older).
         linkProblem =
             'Bluetooth search failed. Allow the Nearby devices permission for PathClear, and on Android 11 or older turn on Location. Then tap Reconnect glasses.';
-        retry = const Duration(seconds: 15); // avoid re-prompting every 2 s
+        // The Android plugin names the refused permission in the scan error.
+        // A refusal needs an explicit reconnect, not another timed prompt.
+        retry = error.toString().contains('android.permission.')
+            ? null
+            : const Duration(seconds: 15);
       }
       _statusExpiry?.cancel();
       if (_lost case final lost? when !lost.isCompleted) lost.complete();
@@ -230,7 +237,11 @@ class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
       await previous?.disconnect().catchError((Object _) {});
       if (!_disposed) {
         final retryNow = _retry = Completer<void>();
-        await retryNow.future.timeout(retry, onTimeout: () {});
+        if (retry == null) {
+          await retryNow.future;
+        } else {
+          await retryNow.future.timeout(retry, onTimeout: () {});
+        }
         _retry = null;
       }
     }

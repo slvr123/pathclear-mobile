@@ -53,7 +53,7 @@ void main() {
       await tester.tap(find.text('Choose an image'));
       await tester.pumpAndSettle();
       expect(engine.received, bytes);
-      await tester.scrollUntilVisible(find.text('Road: 100.0% of image'), 250);
+      expect(find.text('Road 100.0%').hitTestable(), findsOneWidget);
       expect(find.text('Result: Selected photo'), findsOneWidget);
       expect(find.text('123 ms model inference'), findsOneWidget);
       expect(
