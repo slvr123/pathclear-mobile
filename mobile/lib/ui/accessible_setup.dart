@@ -17,18 +17,35 @@ void showSetup(BuildContext context, CompanionController c, {int step = 0}) {
 }
 
 class ReadButton extends StatelessWidget {
-  const ReadButton(this.controller, this.text, {super.key, this.label});
+  const ReadButton(
+    this.controller,
+    this.source,
+    this.text, {
+    super.key,
+    this.label,
+  });
   final CompanionController controller;
+  final Reading source;
   final String text;
   final String? label;
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: () => controller.readAloud(text),
-    icon: const Icon(Icons.volume_up_outlined),
-    label: Text(
-      label ?? controller.settings.tr('Read this step', 'Basahin ang hakbang'),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final t = controller.settings.tr;
+    final playing = controller.reading == source;
+    return OutlinedButton.icon(
+      onPressed: playing
+          ? controller.silence
+          : () => controller.readAloud(text, source: source),
+      icon: Icon(
+        playing ? Icons.stop_circle_outlined : Icons.volume_up_outlined,
+      ),
+      label: Text(
+        playing
+            ? t('Stop reading', 'Itigil ang pagbasa')
+            : label ?? t('Read this step', 'Basahin ang hakbang'),
+      ),
+    );
+  }
 }
 
 class AndroidAction extends StatelessWidget {
@@ -60,12 +77,7 @@ class ConnectionActions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (c.wifiSetup?.linkProblem != null)
-          Text(
-            c.settings.filipino
-                ? 'I-on ang Bluetooth at pahintulutan ang Nearby devices sa mga setting ng app. Sa Android 11 o mas luma, i-on din ang lokasyon.'
-                : c.wifiSetup!.linkProblem!,
-          ),
+        if (c.connectionHelp case final message?) Text(message),
         FilledButton(
           onPressed: c.busy ? null : c.reconnect,
           child: Text(t('Reconnect glasses', 'Ikonekta muli ang salamin')),
@@ -163,17 +175,21 @@ class SetupPage extends StatefulWidget {
 class _SetupPageState extends State<SetupPage> {
   late int step = widget.initialStep;
   bool narrate = false;
+
+  @override
+  void dispose() {
+    // A phone speech test may still be playing when the user leaves setup.
+    widget.c.silence();
+    super.dispose();
+  }
+
   Future<void> move(int next, String prompt) async {
     await widget.c.silence();
     if (!mounted) return;
     setState(() => step = next);
-    if (narrate) await widget.c.readAloud(prompt, automatic: true);
-  }
-
-  @override
-  void dispose() {
-    widget.c.silence();
-    super.dispose();
+    if (narrate) {
+      await widget.c.readAloud(prompt, source: Reading.step, automatic: true);
+    }
   }
 
   @override
@@ -203,8 +219,13 @@ class _SetupPageState extends State<SetupPage> {
         'Ang pagsubok sa telepono ay para sa napiling audio nito. Pakinggan ang anunsyo ng mode kapag binuksan ang salamin. Kumpirmahin lang kung narinig ito.',
       ),
     ];
-    final heading = t('Step ${step + 1} of 4', 'Hakbang ${step + 1} sa 4');
-    void go(int i) => move(i, '${titles[i]}. ${instructions[i]}');
+    String heading(int i) => t('Step ${i + 1} of 4', 'Hakbang ${i + 1} sa 4');
+    String prompt(int i) {
+      final help = i == 0 && !c.device.connected ? c.connectionHelp : null;
+      return '${heading(i)}. ${titles[i]}. ${help ?? instructions[i]}';
+    }
+
+    void go(int i) => move(i, prompt(i));
     return KeyedSubtree(
       key: ValueKey(step),
       child: CompanionBody(
@@ -214,16 +235,15 @@ class _SetupPageState extends State<SetupPage> {
             liveRegion: true,
             header: true,
             child: Text(
-              '$heading. ${titles[step]}',
+              '${heading(step)}. ${titles[step]}',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
-          LinearProgressIndicator(
-            value: (step + 1) / 4,
-            semanticsLabel: heading,
+          ExcludeSemantics(
+            child: LinearProgressIndicator(value: (step + 1) / 4),
           ),
           Text(instructions[step]),
-          ReadButton(c, '$heading. ${titles[step]}. ${instructions[step]}'),
+          ReadButton(c, Reading.step, prompt(step)),
           if (step < 3 || narrate)
             PreferenceSwitch(
               label: t(
@@ -264,7 +284,8 @@ class _SetupPageState extends State<SetupPage> {
             HardwareStatus(c),
             ReadButton(
               c,
-              c.statusSummary,
+              Reading.device,
+              c.deviceSummary,
               label: t('Read device status', 'Basahin ang katayuan'),
             ),
             OutlinedButton(
@@ -328,6 +349,7 @@ class _DistanceCheckState extends State<DistanceCheck> {
   String? result;
   void measure() {
     final c = widget.c, t = c.settings.tr;
+    c.stopReading();
     final sample = c.wifiSetup?.distance.value;
     final mm = sample?.mm;
     if (!c.device.connected ||
@@ -371,10 +393,13 @@ class _DistanceCheckState extends State<DistanceCheck> {
             for (final mm in [500, 1000, 1500, 2000])
               (value: mm, label: '${mm / 1000} m', description: null),
           ],
-          onChanged: (v) => setState(() {
-            target = v;
-            result = null;
-          }),
+          onChanged: (v) {
+            c.stopReading();
+            setState(() {
+              target = v;
+              result = null;
+            });
+          },
         ),
         FilledButton(
           onPressed: measure,
@@ -384,6 +409,7 @@ class _DistanceCheckState extends State<DistanceCheck> {
           Semantics(liveRegion: true, child: Text(result!)),
           ReadButton(
             c,
+            Reading.measurement,
             result!,
             label: t('Read measurement', 'Basahin ang sukat'),
           ),

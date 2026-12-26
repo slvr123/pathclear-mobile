@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pathclear/model/companion_settings.dart';
 import 'package:pathclear/model/segmentation.dart';
+import 'package:pathclear/services/companion_device.dart';
 import 'package:pathclear/services/session_log.dart';
 import 'package:pathclear/ui/accessible_setup.dart';
 import 'package:pathclear/ui/companion_app.dart';
@@ -115,6 +117,119 @@ void main() {
     },
   );
 
+  testWidgets('stop reading cancels speech and ignores late playback errors', (
+    t,
+  ) async {
+    final (_, h) = await start(t, settings: const CompanionSettings());
+    final old = h.audio.playback = Completer<void>();
+    await tapLabel(t, 'Read introduction');
+    await tapLabel(t, 'Stop reading');
+    expect(h.audio.stops, 1);
+    h.audio.playback = Completer<void>();
+    await tapLabel(t, 'Read introduction');
+    old.completeError(StateError('old player'));
+    await t.pumpAndSettle();
+    expect(h.controller.error, isNull);
+    expect(find.bySemanticsLabel('Stop reading'), findsOneWidget);
+    await tapLabel(t, 'Gamitin ang Filipino');
+    expect(h.audio.stops, 2);
+    h.audio.playback!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Basahin ang panimula'), findsOneWidget);
+    h.audio.playback = Completer<void>();
+    await tapLabel(t, 'Basahin ang panimula');
+    expect(find.bySemanticsLabel('Itigil ang pagbasa'), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pumpAndSettle();
+    expect(h.audio.stops, 3);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    h.audio.playback!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Basahin ang panimula'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'leaving Home or losing Bluetooth stops an outdated status report',
+    (t) async {
+      final (b, h) = await start(t);
+      h.audio.playback = Completer<void>();
+      await tapLabel(t, 'Read status aloud');
+      await t.tap(find.text('Device').last);
+      await t.pumpAndSettle();
+      expect(h.audio.stops, 1);
+      await tapLabel(t, 'Read device status');
+      b.link.selectScenario(DemoScenario.disconnected);
+      await t.pumpAndSettle();
+      expect(h.audio.stops, 2);
+      expect(find.text('Read device status'), findsOneWidget);
+      h.audio.playback!.complete();
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Filipino setup reads permission recovery and keeps only one playback control',
+    (t) async {
+      final (b, h) = await start(t, settings: enabled.copyWith(filipino: true));
+      b.link.linkProblem = 'Bluetooth search failed.';
+      b.link.selectScenario(DemoScenario.disconnected);
+      await t.pumpAndSettle();
+      await tapLabel(t, 'Ihanda ang salamin');
+      await tapLabel(t, 'Basahin ang hakbang');
+      expect(h.audio.spoken.last, startsWith('Hakbang 1 sa 4.'));
+      expect(h.audio.spoken.last, contains('Nearby devices'));
+      expect(h.audio.spoken.last, contains('Ikonekta muli ang salamin'));
+      b.link.linkProblem = null;
+      b.link.selectScenario(DemoScenario.connected);
+      await t.pumpAndSettle();
+      await tapLabel(t, 'Susunod');
+      await tapLabel(t, 'Susunod');
+      h.audio.playback = Completer<void>();
+      await tapLabel(t, 'Basahin ang katayuan');
+      expect(h.audio.spoken.last, contains('1.5 metro'));
+      expect(find.text('Itigil ang pagbasa'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Basahin ang hakbang'),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Basahin ang hakbang'), findsOneWidget);
+      await tapLabel(t, 'Itigil ang pagbasa');
+      h.audio.playback!.complete();
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'spoken status gives recovery and device details without private addresses',
+    (t) async {
+      final (b, h) = await start(t);
+      b.link.linkProblem =
+          'Bluetooth search failed. Allow Nearby devices. Then tap Reconnect glasses.';
+      b.link.selectScenario(DemoScenario.disconnected);
+      await t.pumpAndSettle();
+      await tapLabel(t, 'Read status aloud');
+      expect(h.audio.spoken.last, contains('Nearby devices'));
+      expect(h.audio.spoken.last, contains('Reconnect glasses'));
+      b.link.linkProblem = null;
+      b.link.selectScenario(DemoScenario.connected);
+      b.link.setBatteryLevel(null);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Device').last);
+      await t.pumpAndSettle();
+      await tapLabel(t, 'Read device status');
+      final report = h.audio.spoken.last;
+      expect(report, contains('Battery not reported'));
+      expect(report, contains('Phone mode'));
+      expect(report, contains('1.5 meters'));
+      expect(report, contains('speaker unverified'));
+      expect(report, isNot(contains(b.link.glassesIp!)));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('wearer onboarding reaches every step and returns to Home', (
     t,
   ) async {
@@ -125,6 +240,8 @@ void main() {
     await tapLabel(t, 'Read the next steps aloud');
     for (var i = 1; i <= 4; i++) {
       expect(find.textContaining('Step $i of 4'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Step $i of 4')), findsOneWidget);
+      if (i > 1) expect(h.audio.spoken.last, startsWith('Step $i of 4.'));
       if (i < 4) await tapLabel(t, 'Next step');
     }
     await tapLabel(t, 'I heard the glasses speaker');

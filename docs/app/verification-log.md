@@ -128,3 +128,23 @@ Each event was spoken once, with the card's text: battery low at 20 % (twice: fi
 Battery at 21 %, 15 % and 25 % was silent, and TalkBack spoke no individual demo guidance message.
 A newly inserted message card was announced as well as a changed one, so the card is not kept mounted with empty text.
 Not covered: tab switching and overlap with the glasses' own speech; the widget tests cover tab switching.
+
+## Wearer narration and connection recovery - 2026-12-26
+
+I ran all 118 Flutter tests and Flutter analysis passed without issues.
+I used simulated device events to check permission recovery, missing battery data, and cancellation after Bluetooth loss.
+I checked the English and Filipino labels, numbered prompts and the single accessible heading for each setup step.
+
+I verified the APK signature and installed the trial build on a Pixel 7 emulator running Android API 36 with TalkBack 16 enabled.
+The SHA-256 of `artifacts/accessible-companion/PathClear-Accessible-Test.apk` was `c5d23a54dee4db470ee6ec2ce1b86025f9a72c86fe10e3175f23833ce36cde0e`.
+I dismissed the Nearby devices prompt and used Tab to reach **Read status aloud**.
+I pressed Enter to start narration, then pressed Enter again without moving focus.
+The label changed to **Stop reading** and back, and Android logged the release of the speech player.
+
+The emulator ran without audio output.
+I still need to check the following on a physical phone with the wearer seated and the glasses nearby.
+
+- [ ] I can find and stop narration with TalkBack swipes and a double tap, without looking at the screen.
+- [ ] I can hear and understand both offline voices and distinguish phone narration from the glasses speaker.
+- [ ] I can recover from denied Nearby devices permission and connect to the intended glasses.
+- [ ] I can distinguish a lost camera stream from a Bluetooth disconnect and stop phone alerts from each tab.

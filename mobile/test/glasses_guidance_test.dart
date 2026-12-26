@@ -51,7 +51,7 @@ class FakeLink extends MockDeviceRepository implements AlertLink {
   @override
   int? thresholdMm = 1500;
   @override
-  String? get linkProblem => null;
+  String? linkProblem;
   @override
   Stream<int?> get packets => samples.stream;
   @override

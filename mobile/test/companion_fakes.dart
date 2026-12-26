@@ -30,6 +30,7 @@ class MemoryCompanionStore implements CompanionStore {
 
 class FakeCompanionAudio implements CompanionAudio {
   final List<String> spoken = [];
+  Completer<void>? playback;
   int stops = 0;
   bool fail = false;
   @override
@@ -40,6 +41,7 @@ class FakeCompanionAudio implements CompanionAudio {
   }) async {
     if (fail) throw StateError('audio unavailable');
     spoken.add(text);
+    await playback?.future;
   }
 
   @override

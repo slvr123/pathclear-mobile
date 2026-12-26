@@ -16,6 +16,8 @@ import '../services/session_log.dart';
 
 const lowBatteryPercent = 20;
 
+enum Reading { introduction, step, status, device, measurement }
+
 class CompanionController extends ChangeNotifier {
   CompanionController({
     required this.store,
@@ -93,22 +95,50 @@ class CompanionController extends ChangeNotifier {
     if (repository is BleDeviceRepository) repository.startDiscovery();
   }
 
-  Future<void> readAloud(String message, {bool automatic = false}) async {
+  Reading? _reading;
+  Reading? get reading => _reading;
+
+  Future<void> readAloud(
+    String message, {
+    Reading? source,
+    bool automatic = false,
+  }) async {
     error = null;
-    await _speak(message, automatic: automatic);
+    await _speak(message, automatic: automatic, source: source);
   }
 
   Future<void> silence() => _stopAudio();
+
+  void stopReading() {
+    if (_reading != null) unawaited(silence());
+  }
+
+  String? get connectionHelp {
+    final problem = wifiSetup?.linkProblem;
+    if (problem == null || !settings.filipino) return problem;
+    if (problem == bluetoothOffMessage) {
+      return 'Naka-off ang Bluetooth. I-on ito para makakonekta ang salamin.';
+    }
+    return 'Payagan ang Nearby devices sa mga pahintulot ng app. Sa Android 11 o mas luma, i-on din ang lokasyon. Pagkatapos, piliin ang Ikonekta muli ang salamin.';
+  }
 
   String get statusSummary {
     final t = settings.tr;
     final d = device;
     if (!d.connected) {
-      return t(
-        'Glasses disconnected. Open setup to reconnect.',
-        'Hindi nakakonekta ang salamin. Buksan ang pag-setup para ikonekta ito.',
-      );
+      return [
+        t('Glasses disconnected.', 'Hindi nakakonekta ang salamin.'),
+        if (guidanceRunning)
+          localizedReadiness
+        else
+          connectionHelp ??
+              t(
+                'Turn on your glasses and keep them nearby. Open Device and choose Reconnect glasses.',
+                'Buksan at ilapit ang salamin. Sa Gamit, piliin ang Ikonekta muli ang salamin.',
+              ),
+      ].join(' ');
     }
+    final state = localizedReadiness;
     return [
       t('Glasses connected.', 'Nakakonekta ang salamin.'),
       d.cameraReady
@@ -125,7 +155,51 @@ class CompanionController extends ChangeNotifier {
           'Battery ${d.batteryLevel} percent.',
           'Baterya, ${d.batteryLevel} porsiyento.',
         ),
-      if (live != null) localizedReadiness,
+      if (live != null &&
+          readiness != 'Camera unavailable' &&
+          readiness != 'Distance sensor unavailable')
+        state.endsWith('.') ? state : '$state.',
+    ].join(' ');
+  }
+
+  String get deviceSummary {
+    final d = device, t = settings.tr;
+    if (!d.connected) return statusSummary;
+    return [
+      statusSummary,
+      if (d.batteryLevel == null)
+        t('Battery not reported.', 'Walang ulat sa baterya.'),
+      switch (d.currentMode) {
+        PerceptionMode.full => t('Phone mode.', 'Mode ng telepono.'),
+        PerceptionMode.standalone => t(
+          'Glasses only mode.',
+          'Salamin lang ang gumagana.',
+        ),
+        null => t('Mode unknown.', 'Hindi alam ang mode.'),
+      },
+      if (wifiSetup?.thresholdMm case final mm?)
+        t(
+          'Warning distance ${mm / 1000} meters.',
+          'Distansya ng babala, ${mm / 1000} metro.',
+        ),
+      wifiSetup?.glassesIp == null
+          ? t(
+              'No camera network address.',
+              'Walang address ng network ng kamera.',
+            )
+          : t(
+              'Camera network address received.',
+              'May address ng network ng kamera.',
+            ),
+      speakerConfirmed
+          ? t(
+              'You confirmed hearing the glasses speaker.',
+              'Kinumpirma mong narinig mo ang speaker ng salamin.',
+            )
+          : t(
+              'Glasses speaker unverified.',
+              'Hindi pa nakumpirma ang speaker ng salamin.',
+            ),
     ].join(' ');
   }
 
@@ -272,6 +346,10 @@ class CompanionController extends ChangeNotifier {
       log.connection(state.connected);
       unawaited(_cue(strong: !state.connected));
     }
+    if (wasConnected != state.connected &&
+        (_reading == Reading.status || _reading == Reading.device)) {
+      stopReading();
+    }
     if (!state.connected) speakerConfirmed = false;
     _device = state;
     live?.update(state, settings);
@@ -334,6 +412,7 @@ class CompanionController extends ChangeNotifier {
       await store.write(value);
       if (_disposed) return false;
       final modeChanged = value.mode != settings.mode;
+      final languageChanged = value.filipino != settings.filipino;
       final onboarding = !settings.onboarded && value.onboarded;
       settings = value;
       if (onboarding) startDiscovery();
@@ -346,7 +425,9 @@ class CompanionController extends ChangeNotifier {
         await stopGuidance();
       }
       _lastAcceptedAt = null;
-      if (!settings.voiceEnabled || modeChanged) await _stopAudio();
+      if (!settings.voiceEnabled || modeChanged || languageChanged) {
+        await _stopAudio();
+      }
       if (modeChanged) {
         await stopGuidance();
         await deviceRepository.requestMode(value.mode);
@@ -364,6 +445,7 @@ class CompanionController extends ChangeNotifier {
 
   Future<void> startGuidance() async {
     if (busy || guidanceRunning || !ready || _disposed) return;
+    stopReading();
     final mode = live == null ? effectiveMode! : PerceptionMode.full;
     final token = ++_sessionToken;
     _sessionOperations++;
@@ -484,13 +566,21 @@ class CompanionController extends ChangeNotifier {
     unawaited(_speak('Demo. $message', automatic: true));
   }
 
-  Future<void> _speak(String text, {bool automatic = false}) async {
+  Future<void> _speak(
+    String text, {
+    bool automatic = false,
+    Reading? source,
+  }) async {
     if (_disposed || (_speaking && automatic)) return;
     final token = ++_speechToken;
     _speaking = true;
+    final previous = _reading;
+    _reading = source;
+    if (previous != source) _notify();
     try {
       await audio.speak(text, settings, automatic: automatic);
     } catch (failure) {
+      if (token != _speechToken) return;
       if (failure is PlatformException && failure.code == 'speech_canceled') {
         return;
       }
@@ -499,8 +589,11 @@ class CompanionController extends ChangeNotifier {
         'Hindi magamit ang boses. Suriin ang lakas ng tunog at kung may naka-install na offline na boses sa Filipino.',
       );
     } finally {
-      if (token == _speechToken) _speaking = false;
-      _notify();
+      if (token == _speechToken) {
+        _speaking = false;
+        _reading = null;
+        _notify();
+      }
     }
   }
 
@@ -528,13 +621,16 @@ class CompanionController extends ChangeNotifier {
           ),
   );
   Future<void> _stopAudio() async {
-    _speechToken++;
+    final token = ++_speechToken;
+    final wasReading = _reading != null;
+    _reading = null;
     _speaking = false;
     try {
       await audio.stop();
     } catch (_) {
       /* Cleanup also runs on the web preview. */
     }
+    if (wasReading && token == _speechToken) _notify();
   }
 
   Future<void> synchronize() async {

@@ -292,28 +292,31 @@ void openCompanionPage(
   String title,
   Widget Function() page,
 ) {
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => Scaffold(
-          appBar: AppBar(
-            title: Text(title),
-            actions: [
-              if (controller.live != null && controller.guidanceRunning)
-                StopAction(controller),
-            ],
-          ),
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 700),
-                child: page(),
+  controller.stopReading();
+  Navigator.of(context)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => Scaffold(
+              appBar: AppBar(
+                title: Text(title),
+                actions: [
+                  if (controller.live != null && controller.guidanceRunning)
+                    StopAction(controller),
+                ],
+              ),
+              body: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 700),
+                    child: page(),
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      )
+      .then((_) => controller.stopReading());
 }

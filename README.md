@@ -73,14 +73,18 @@ I use the Android build to check the wearer interface, camera tests, speech and 
 
 1. Choose English or Filipino and select **Set up my glasses**.
    **Read introduction** plays the instructions on demand.
+   During narration, activate the same button again to **Stop reading**.
    **Go to Home** skips the walkthrough.
 2. In **Device > Guided setup**, check Bluetooth, camera Wi-Fi, sensor status and speaker output.
    **Read the next steps aloud** enables narration during this walkthrough.
+   If TalkBack pauses automatic narration, use **Read this step** to hear the numbered instructions.
    The phone speech test checks a separate audio output.
    Confirm the glasses speaker only after hearing its startup announcement.
 3. In **Guidance**, choose the alert categories, clip spacing and warning distance.
    Select **Send distance to glasses** to write the threshold and check the reported value.
 4. On **Home**, use **Read status aloud** and follow the primary action.
+   If Bluetooth search fails, open **Device > Open app permissions**, check Nearby devices, then return to **Device > Reconnect glasses**.
+   Choose **Read device status** for the reported mode, warning distance, battery, network and speaker details.
    Start live alerts only during a stationary test and keep the app open.
    Waiting for a connection or sensor reading is different from confirmed phone alerts.
    **Stop** ends phone alerts from any tab.

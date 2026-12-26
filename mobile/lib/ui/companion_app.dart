@@ -14,9 +14,41 @@ const _title = bool.fromEnvironment('PATHCLEAR_TRIAL')
     ? 'PathClear Test'
     : 'PathClear';
 
-class PathClearCompanionApp extends StatelessWidget {
+class PathClearCompanionApp extends StatefulWidget {
   const PathClearCompanionApp({super.key, required this.controller});
   final CompanionController controller;
+  @override
+  State<PathClearCompanionApp> createState() => _CompanionAppState();
+}
+
+class _CompanionAppState extends State<PathClearCompanionApp>
+    with WidgetsBindingObserver {
+  CompanionController get controller => widget.controller;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (controller.settings.onboarded) {
+        unawaited(controller.stopGuidance());
+      } else {
+        controller.stopReading();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -137,31 +169,14 @@ class CompanionShell extends StatefulWidget {
   State<CompanionShell> createState() => _CompanionShellState();
 }
 
-class _CompanionShellState extends State<CompanionShell>
-    with WidgetsBindingObserver {
+class _CompanionShellState extends State<CompanionShell> {
   int tab = 0;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
+
+  void selectTab(int value) {
+    if (tab != value) widget.controller.stopReading();
+    setState(() => tab = value);
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      unawaited(widget.controller.stopGuidance());
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  void selectTab(int value) => setState(() => tab = value);
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;

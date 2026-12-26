@@ -53,6 +53,7 @@ class WearerWelcome extends StatelessWidget {
                 Text(intro),
                 ReadButton(
                   c,
+                  Reading.introduction,
                   intro,
                   label: t('Read introduction', 'Basahin ang panimula'),
                 ),
@@ -204,6 +205,7 @@ class WearerHome extends StatelessWidget {
               const SizedBox(height: 8),
               ReadButton(
                 c,
+                Reading.status,
                 c.statusSummary,
                 label: t('Read status aloud', 'Basahin ang katayuan'),
               ),
@@ -410,7 +412,8 @@ class WearerDevice extends StatelessWidget {
         SectionTitle(t('Device health', 'Kalagayan ng kagamitan')),
         ReadButton(
           c,
-          c.statusSummary,
+          Reading.device,
+          c.deviceSummary,
           label: t('Read device status', 'Basahin ang katayuan'),
         ),
         HardwareStatus(c),

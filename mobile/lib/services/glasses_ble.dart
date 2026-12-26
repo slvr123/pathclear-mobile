@@ -123,6 +123,9 @@ abstract interface class GlassesPhrases {
   bool playPhrase(int id);
 }
 
+const bluetoothOffMessage =
+    'Bluetooth is off. Turn on Bluetooth to connect the glasses.';
+
 abstract interface class GlassesWifiSetup {
   Future<void> sendHotspot(String ssid, String password);
   String? get glassesIp;
@@ -255,8 +258,7 @@ class BleDeviceRepository implements PathClearDeviceRepository, AlertLink {
           onTimeout: () => BluetoothAdapterState.unknown,
         );
     if (adapter != BluetoothAdapterState.on) {
-      linkProblem =
-          'Bluetooth is off. Turn on Bluetooth to connect the glasses.';
+      linkProblem = bluetoothOffMessage;
       _emit(const PathClearDeviceState());
       await FlutterBluePlus.adapterState
           .where((s) => s == BluetoothAdapterState.on)
